@@ -21,11 +21,22 @@ const STAGE_RULES = {
     '- Teknik tasarım: veri modeli, modül/API arayüzleri, hata durumları, teknik seçimler ve gerekçeleri. **Her kararın hangi kabul ölçütüne (G-x.y) hizmet ettiğini belirt**; hiçbir ölçüt tasarımsız kalmasın.',
     '- Tasarımı etkileyen bir bilgi eksikse belgeyi yazmak yerine `ask_user` ile kısa sorular sor. Belgeyi hazırsan `write_spec` ile (aşama `design`) tam içeriğini ver.',
   ].join('\n'),
+  tasks: [
+    'Bu aşamada işi görevlere bölüyorsun; onaylı gereksinim ve tasarım aşağıda. Bir `write_spec` ile (aşama `tasks`) `docs/spec/tasks.md` görev belgesini ve her görev için bir `plan_add` eylemi ver; ikisi aynı cevapta olmalı. Belge kullanıcıya gösterilecek ve onaylanmadan uygulamaya geçilmeyecek.',
+    '- Görevleri **dikey dilimler** halinde böl: her görev bir kullanıcı hikâyesini uçtan uca bitirir ("kayıt olma", "notlarda arama"), modüllere göre değil ("store", "sunucu", "arayüz").',
+    '- Her görev karşıladığı kabul ölçütlerinin kimliklerini `criteria` listesinde taşır. **Gereksinimdeki her ölçüt en az bir görevde olmalı**; kapsanmayan ölçüt kalırsa cevap kabul edilmez.',
+    '- Bağımlılıkları `depends` ile yaz: aynı cevaptaki önceki `plan_add` eylemlerinin sıra numaraları (1 tabanlı; görev kimliklerini orkestra verir). `worker` isteğe bağlıdır; yazarsan aşağıdaki işçilerden biri olmalı.',
+    '- `tasks.md`: her görevin başlığı, karşıladığı ölçütler, ilgili tasarım bölümü ve bağımlılığı; kullanıcı okuyup onaylayacak.',
+  ].join('\n'),
 };
 
 const WRITE_SPEC = (stage) => `\`{ "type": "write_spec", "stage": "${stage}", "content": "<belgenin tam markdown içeriği>" }\` — belgeyi yazar ve kullanıcı onayını bekler.`;
 const ASK_USER = '`{ "type": "ask_user", "question": "<numaralı kısa sorular>" }` — kullanıcıya sorar ve cevabını bekler. Tek başına gelmeli, başka eylemle birlikte verilmez.';
-const actionsFor = (stage) => (['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : []);
+const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.1", "G-1.2"], "depends": [1], "worker": "<işçi>", "note": "<not>" }` — plana görev ekler (`depends`, `worker`, `note` isteğe bağlı).';
+const actionsFor = (stage) => {
+  if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
+  return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
+};
 
 // Önceki aşamaların onaylı belgeleri: sonraki aşamanın bağlamıdır.
 const CONTEXT_DOCS = {
@@ -36,7 +47,7 @@ const CONTEXT_DOCS = {
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 // error: önceki cevabın neden kabul edilmediği (tek düzeltme adımı için).
-export function buildPrompt(state, { dir, error = null } = {}) {
+export function buildPrompt(state, { dir, error = null, workers = null } = {}) {
   const stage = state.stage;
   const parts = [
     'Sen bir yazılım projesinin **beyni**sin: planlarsın ve karar verirsin. Dosya yazma, komut çalıştırma ya da araç kullanma; yalnızca aşağıdaki biçimde karar bildir. Dosyaları ve planı orkestra yazar.',
@@ -47,6 +58,7 @@ export function buildPrompt(state, { dir, error = null } = {}) {
     const text = dir && readIfExists(join(dir, 'docs', 'spec', `${doc}.md`));
     if (text) parts.push(`## ${title}\n${text}`);
   }
+  if (stage === 'tasks' && workers?.length) parts.push(`## Kullanabileceğin işçi kimlikleri\n${workers.join(', ')}`);
   const current = dir && readIfExists(join(dir, 'docs', 'spec', `${stage}.md`));
   if (current) parts.push(`## Mevcut ${stage}.md (gerekiyorsa bunu düzelt)\n${current}`);
   if (state.pending?.revise) parts.push(`## Kullanıcının düzeltme notu\n${state.pending.revise}`);

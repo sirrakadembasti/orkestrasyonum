@@ -172,11 +172,11 @@ test('mevcut spec dosyası auto\'ya ait değilse ezilmez, beyin çağrılmaz', a
 
 test('desteklenmeyen aşama: açık hata, beyin çağrılmaz', async () => {
   const dir = begin();
-  updateBrain(dir, (s) => { s.stage = 'execute'; });
+  updateBrain(dir, (s) => { s.stage = 'accept'; });
   const brain = fakeBrain([]);
   const state = await runAuto(dir, { call: brain.call });
   assert.equal(brain.calls.length, 0);
-  assert.match(state.waiting.message, /execute aşaması henüz desteklenmiyor/);
+  assert.match(state.waiting.message, /accept aşaması henüz desteklenmiyor/);
 });
 
 test('auto run süresince kilit tutulur, bitince bırakılır; ikinci run reddedilir (O-9)', async () => {

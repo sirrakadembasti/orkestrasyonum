@@ -6,13 +6,16 @@ import { join } from 'node:path';
 import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
-import { initPlan, parseSpecCriteria, planPath } from './plan.mjs';
+import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, updatePlan } from './plan.mjs';
 
 // requirements → design → tasks → execute → accept; ilk üç aşama ve kabul kullanıcı onayı ister.
 export const STAGES = ['requirements', 'design', 'tasks', 'execute', 'accept'];
 
 // Aşamada beynin verebileceği eylemler. Listede olmayan aşama henüz desteklenmiyor demektir.
-const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'], design: ['write_spec', 'ask_user'] };
+const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'], design: ['write_spec', 'ask_user'], tasks: ['write_spec', 'plan_add'] };
+
+// tasks onaylanınca spec ve plan hazırdır; uygulama/doğrulama döngüsü Faz 2'dir (henüz yok).
+const HANDOFF = "uygulama döngüsü Faz 2'de; spec (docs/spec/) ve plan hazır — SKILL.md akışıyla sürdür: plan show ile hazır görevlere bak, run --task ile işçilere ver, plan verify ile doğrula";
 // Onaylanınca geçilen sonraki aşama. Onaylı aşamaya geri dönülmez.
 const NEXT_STAGE = { requirements: 'design', design: 'tasks', tasks: 'execute' };
 
@@ -92,6 +95,7 @@ export function waitingText(waiting) {
   }
   if (waiting.type === 'answer') return `cevap bekliyor: ${waiting.question} (cevap için: auto answer -- "<cevap>")`;
   if (waiting.type === 'error') return `hata: ${waiting.message}`;
+  if (waiting.type === 'handoff') return waiting.message;
   return String(waiting.type);
 }
 
@@ -142,12 +146,16 @@ export function reviseAuto(dir, stage, note) {
     if (!String(note ?? '').trim()) throw new Error('düzeltme notu boş. Kullanım: orkestra auto revise <aşama> --dir <proje> -- "<not>"');
     state.pending.revise = String(note).trim();
     state.waiting = null;
+    // tasks yeniden yazılırken auto'nun önceki turda eklediği (hâlâ yapılacak) görevler silinir; görevler ikilenmesin.
+    if (stage === 'tasks') {
+      updatePlan(dir, (plan) => { plan.tasks = plan.tasks.filter((t) => !(t.source === 'auto' && t.status === 'todo')); });
+    }
     return state;
   });
 }
 
 // Beynin eylemlerini aşamanın kurallarına göre doğrular; hatalıysa nedenini söyleyen bir hata verir.
-function validateActions(stage, actions) {
+function validateActions(stage, actions, { dir, workers = null } = {}) {
   const allowed = STAGE_ACTIONS[stage];
   if (!actions.length) throw new Error('eylem yok (actions boş)');
   for (const a of actions) {
@@ -166,6 +174,35 @@ function validateActions(stage, actions) {
   if (stage === 'requirements' && !Object.keys(parseSpecCriteria(w.content)).length) {
     throw new Error('belgede satır başında "G-1.1: …" biçiminde kabul ölçütü yok');
   }
+  if (stage === 'tasks') validatePlanAdds(actions.filter((a) => a.type === 'plan_add'), { dir, workers });
+}
+
+// tasks aşaması: her görev geçerli olmalı ve gereksinimdeki hiçbir ölçüt kapsanmadan kalmamalı.
+function validatePlanAdds(adds, { dir, workers }) {
+  if (!adds.length) throw new Error('en az bir plan_add ver (her görev için bir eylem)');
+  const file = join(dir, 'docs', 'spec', 'requirements.md');
+  if (!existsSync(file)) throw new Error('docs/spec/requirements.md yok; ölçütler doğrulanamıyor');
+  const specIds = Object.keys(parseSpecCriteria(readFileSync(file, 'utf8')));
+  const covered = new Set(readPlan(dir).tasks.flatMap((t) => t.criteria ?? []));
+  adds.forEach((a, i) => {
+    const name = `plan_add ${i + 1}`;
+    if (typeof a.title !== 'string' || !a.title.trim()) throw new Error(`${name}: başlık gerekli`);
+    if (!Array.isArray(a.criteria) || !a.criteria.length) throw new Error(`${name} (${a.title}): ölçüt listesi boş`);
+    for (const id of a.criteria) {
+      if (!specIds.includes(id)) throw new Error(`${name} (${a.title}): spec'te olmayan ölçüt: ${id}`);
+      covered.add(id);
+    }
+    for (const n of a.depends ?? []) {
+      if (!Number.isInteger(n) || n < 1 || n > i) {
+        throw new Error(`${name} (${a.title}): depends: ${n} geçersiz (aynı cevaptaki önceki plan_add'in sıra numarası olmalı, 1..${i})`);
+      }
+    }
+    if (a.worker != null && workers && !workers.includes(a.worker)) {
+      throw new Error(`bilinmeyen işçi: ${a.worker} (kullanılabilir: ${workers.join(', ')})`);
+    }
+  });
+  const uncovered = specIds.filter((id) => !covered.has(id));
+  if (uncovered.length) throw new Error(`kapsanmayan ölçüt: ${uncovered.join(', ')} (her ölçüt en az bir görevde olmalı)`);
 }
 
 // Doğrulanmış eylemleri uygular: belgeyi yazar ya da soruyu bekletir.
@@ -179,6 +216,21 @@ function applyActions(dir, state, stage, actions) {
   const { content } = actions.find((a) => a.type === 'write_spec');
   mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
   writeFileSync(specPath(dir, stage), content.endsWith('\n') ? content : `${content}\n`);
+  const adds = actions.filter((a) => a.type === 'plan_add');
+  if (adds.length) {
+    // depends: aynı cevaptaki önceki plan_add'lerin sıra numaraları → gerçek görev kimlikleri.
+    updatePlan(dir, (plan) => {
+      const ids = [];
+      for (const a of adds) {
+        const task = addTask(plan, {
+          title: a.title, worker: a.worker ?? null, note: a.note ?? null,
+          criteria: [...new Set(a.criteria)], depends: (a.depends ?? []).map((n) => ids[n - 1]),
+        });
+        task.source = 'auto'; // revise'ta yalnızca auto'nun eklediği görevler silinir
+        ids.push(task.id);
+      }
+    });
+  }
   state.specs[stage] = { at: new Date().toISOString() };
   state.pending.revise = null;
   state.waiting = { type: 'approval', stage };
@@ -189,12 +241,13 @@ const fail = (dir, message) => setWaiting(dir, { type: 'error', message });
 
 // Beklenen bir şey (onay, cevap, hata) çıkana kadar beyni adım adım çalıştırır. Kilit tüm süre boyunca tutulur.
 // call({ prompt, state }) → { status, output, runId }: beyin işçisini çağıran işlev (testlerde sahtesi verilir).
-export async function runAuto(dir, { call, onStep = () => {} }) {
+export async function runAuto(dir, { call, onStep = () => {}, workers = null }) {
   return withBrainLock(dir, async () => {
     for (;;) {
       const state = readBrain(dir);
       if (state.waiting) return state;
       const stage = state.stage;
+      if (stage === 'execute') return setWaiting(dir, { type: 'handoff', message: HANDOFF });
       if (!STAGE_ACTIONS[stage]) return fail(dir, `${stage} aşaması henüz desteklenmiyor`);
       if (existsSync(specPath(dir, stage)) && !state.specs[stage]) {
         return fail(dir, `docs/spec/${stage}.md zaten var ve auto'ya ait değil; taşı ya da sil, sonra auto run`);
@@ -206,13 +259,13 @@ export async function runAuto(dir, { call, onStep = () => {} }) {
       for (let attempt = 0; attempt < 2 && !accepted; attempt++) {
         const current = readBrain(dir);
         if (current.steps >= current.maxSteps) return fail(dir, `adım sınırı (${current.maxSteps}) aşıldı`);
-        const result = await call({ prompt: buildPrompt(current, { dir, error }), state: current });
+        const result = await call({ prompt: buildPrompt(current, { dir, error, workers }), state: current });
         updateBrain(dir, (s) => { s.steps += 1; });
         if (result.status !== 'ok') return fail(dir, `beyin işçisi başarısız: ${STATUS_TEXT[result.status] ?? result.status}`);
         let reply;
         try {
           reply = parseBrainReply(result.output);
-          validateActions(stage, reply.actions);
+          validateActions(stage, reply.actions, { dir, workers });
         } catch (err) {
           error = err.message;
           const after = updateBrain(dir, (s) => {

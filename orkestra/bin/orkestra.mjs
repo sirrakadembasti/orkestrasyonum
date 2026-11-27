@@ -349,7 +349,9 @@ async function main() {
         log.finish(result);
         return { status: result.status, output: result.output, runId: log.id };
       };
-      const state = await runAuto(dir, { call, onStep: (e) => console.error(`[auto] adım ${e.step} (${e.stage}): ${e.summary}`) });
+      // Beynin görev ataması yalnızca açık (pasif olmayan) işçilerden olabilir.
+      const workers = Object.keys(context.workers).filter((id) => !context.disabled.has(id));
+      const state = await runAuto(dir, { call, workers, onStep: (e) => console.error(`[auto] adım ${e.step} (${e.stage}): ${e.summary}`) });
       console.log(waitingText(state.waiting));
       process.exitCode = state.waiting?.type === 'error' ? 1 : 0;
       return;
