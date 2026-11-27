@@ -440,7 +440,7 @@ async function main() {
   orkestra watch <kimlik> [--lines n] [--json] # bir çalışmanın durumu ve günlüğün son satırları
   orkestra branches [--dir proje] [--json]    # işçi dalları: birleşmiş / birleşmemiş / kullanımda
   orkestra branches clean --dir proje [--yes] # birleşmiş işçi dallarını siler (--yes olmadan yalnızca listeler)
-  orkestra auto start --dir proje --brain işçi [--need hizli|normal|derin] [--max-steps n] -- <hedef>   # kendi yönettiği beyin (Faz 1 geliştiriliyor)
+  orkestra auto start --dir proje --brain işçi [--need hizli|normal|derin] [--max-steps n] -- <hedef>   # kendi yönettiği beyin (Faz 1: requirements, design, tasks)
   orkestra auto run --dir proje [--timeout sn]    # beyni aşama bekleyene (onay, cevap, hata) kadar çalıştırır
   orkestra auto approve <aşama> --dir proje [--note n]   # bekleyen aşama belgesini onaylar, sonrakine geçer
   orkestra auto revise <aşama> --dir proje -- <not>      # belgeyi notla yeniden yazdırır

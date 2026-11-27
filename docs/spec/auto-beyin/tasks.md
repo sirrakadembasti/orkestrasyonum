@@ -1,8 +1,10 @@
 # `auto` — Faz 1 görevleri
 
-Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (gerçek `claude` beyniyle soru–cevap ve `requirements.md` yazımı denendi), **T3 tamam** (gerçek `claude` ile design aşaması ve `revise` denendi), **T4 tamam** (testler 136/136; gerçek `claude` ile 7 görevlik plan, 47/47 ölçüt kapsandı, `revise tasks` görevleri ikilemeden yeniden kurdu), T5 sırada.
+Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (gerçek `claude` beyniyle soru–cevap ve `requirements.md` yazımı denendi), **T3 tamam** (gerçek `claude` ile design aşaması ve `revise` denendi), **T4 tamam** (testler 136/136; gerçek `claude` ile 7 görevlik plan, 47/47 ölçüt kapsandı, `revise tasks` görevleri ikilemeden yeniden kurdu), **T5 tamam** (SKILL.md, README, CLAUDE.md ve ACIK-ISLER güncellendi; hedeften onaylı plana + Faz 2 devrine kadar gerçek `claude` beyniyle denendi). **Faz 1 bitti.**
 
-**Gerçek denemeden bulgu (T5'te değerlendirilecek):** Beyin uzun bir markdown belgeyi JSON dizesi içinde verince ilk cevap geçersiz JSON çıktı ("Unterminated string"); tek düzeltme adımı sorunu çözdü. Kırılganlığı azaltmak için `write_spec` içeriğini JSON dizesi yerine ayrı bir ` ```markdown ` bloğundan almak düşünülebilir. Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
+Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
+
+**Gerçek denemeden bulgu (Faz 2 öncesi karar bekliyor, ACIK-ISLER'de aday):** Beyin uzun bir markdown belgeyi JSON dizesi içinde verince ilk cevap bir kez geçersiz JSON çıktı ("Unterminated string"); tek düzeltme adımı sorunu çözdü. Kırılganlığı azaltmak için `write_spec` içeriğini JSON dizesi yerine ayrı bir ` ```markdown ` bloğundan almak düşünülebilir; bu bir davranış değişikliği olduğu için önce onay gerekir.
 
 | Görev | Kapsam | Gereksinim |
 |---|---|---|

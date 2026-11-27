@@ -1,6 +1,6 @@
 # Orkestranın kendi yönettiği beyin (`auto`) — gereksinimler
 
-Durum: **onaylandı** (2026-11-27, kullanıcı). İki faz: Faz 1 spec aşamaları, Faz 2 uygulama ve doğrulama.
+Durum: **onaylandı** (2026-11-27, kullanıcı). İki faz: Faz 1 spec aşamaları (**bitti**), Faz 2 uygulama ve doğrulama (O-7, O-8; tasarımı yok).
 
 ## Hikâye
 Kullanıcı olarak, bir hedefi orkestraya verip yalnızca onay noktalarında devreye girmek isterim. Planlama, iş dağıtma ve doğrulama döngüsü bir sohbet ajanının açık kalmasına bağlı olmasın.

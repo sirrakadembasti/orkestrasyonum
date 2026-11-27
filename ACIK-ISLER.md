@@ -1,16 +1,16 @@
 # Orkestra — açık işler ve devir notu
 
-Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
+Son güncelleme: 2026-11-27. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
 
 ## Durum
-- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 93 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
+- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 136 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
 - GitHub: `sirrakadembasti/orkestrasyonum`, **herkese açık** (gizli depoda Actions faturalama engeline takıldığı için açıldı), dal `master`. CI: Windows + Node 22, `npm test` — son çalışma yeşil.
 - Yetenekler: `status` (+ `--probe`), `models`, `run` (`--write`, `--worktree`, `--continue` — worktree çalışmasının devamı `--continue --write --worktree` ile işçinin dalında, `--task`, `--need/--model/--effort`, `--timeout`, `--stream`), `plan` (init/add/set/show), `profile` (DOĞRULANAN + ÇIKIŞ), `runs`, `watch`.
 - SKILL.md: beyin için **spec driven proje yürütme** (gereksinim → tasarım/taslak → görevler → uygula → ölçüt ölçüt doğrula → kullanıcı kabulü) ve not uygulaması v2'den çıkan dersler.
 - Gerçek kullanımla doğrulandı: `F:\projeler\not-uygulamasi` (v2, 10 görev, 46 kabul ölçütü, kabul edildi). Pilot depo `F:\projeler\orkestra-pilot` artık yok.
 
 ## Kullanıcının sonraya bıraktıkları
-1. **B seçeneği — orkestranın kendi yönettiği beyin (`auto`):** Şu an beyin, SKILL.md'yi okuyan sohbet ajanıdır. B seçeneği, planlama/dağıtma/doğrulama döngüsünü orkestranın kendisinin yürütmesi. Spec: `docs/spec/auto-beyin/` (gereksinim onaylı, iki faz; Faz 1 tasarımı onaylı, görevler onay bekliyor). Faz 1 = spec aşamaları, Faz 2 = uygulama/doğrulama.
+1. **B seçeneği — `auto` Faz 2 (uygulama ve doğrulama döngüsü):** Faz 1 (requirements/design/tasks aşamaları) bitti ve kullanıldı; `tasks` onaylanınca `auto run` Faz 2 devrini söyler ve sürdürmeyi sohbet ajanına bırakır. Faz 2 için gereksinim O-7 (görevleri `dispatch`, doğrulama, `auto confirm` ile tarayıcı ölçütleri) ve O-8 (`merge`, adım sınırı, çalışma dalı) `docs/spec/auto-beyin/requirements.md`'de onaylı; **tasarımı henüz yok**, spec driven olarak önce Faz 2 tasarımı onaylatılmalı.
 2. **Plugin'e dönüştürme:** İşçi kaydı, kimlik/durum kontrolü, model katmanları ve eforla birlikte bir Claude Code eklentisi seçeneği konuşulmuştu; kullanıcı şimdilik SKILL.md'yi açık yolla çağırmayı tercih ediyor (hiçbir skills klasörüne kurulmaz).
 3. **Kimlikler (kullanıcının işi, anahtarlara dokunma):** OpenCode Go anahtarı; `kimi` girişi (`orkestra.config.json`'da pasif). opencode-go'ya dokunulmaması istendi.
 
@@ -22,9 +22,12 @@ Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 - **İşçi raporundaki yollar:** worktree işçisinin raporunda geçen kopya yolları (markdown, file:///, düz; büyük/küçük harf, %20) proje klasörüne çevrilir; günlük ve `--stream` ham kalır; stderr notu dosyaların dal birleşene kadar projede olmadığını söyler. Gerçek codex ile denendi.
 - **Doğrulama listesi (`plan verify`):** doğrulanacak görevlerin ölçütlerini spec metniyle `[ ] G-1.1: …` listesi olarak basar (`--task`, `--json`); salt okunur; SKILL.md adım 7 listeyi almayı ve her ölçütü yoklamayı şart koşar. Kapsam dışı kalanlar (istenirse sonraya): ölçüt türü işareti (tarayıcı/test), uygulamayı ayağa kaldıran `serve`, kanıtın plana kaydı.
 
+- **`auto` Faz 1 (spec aşamaları):** `auto start|run|status|approve|revise|answer`. Beyin seçilen bir işçi CLI'ıdır, hep salt okunur çağrılır, JSON eylem döner (`write_spec`, `ask_user`, `plan_add`); orkestra doğrular ve uygular. Aşamalar requirements → design → tasks, her biri kullanıcı onayıyla; tasks gereksinimdeki her ölçütü kapsamak zorunda; `revise tasks` auto görevlerini ikilemeden yeniden kurar. Gerçek `claude` beyniyle hedeften 7–8 görevlik, 47 ölçütü tam kapsayan plana kadar denendi. Spec: `docs/spec/auto-beyin/`.
+
 ## Küçük açık noktalar
 - `skill-test/slugify.js`: ilk sürümde yazma modunu denemek için kullanılan örnek dosya; hiçbir test kullanmıyor. Silinip silinmeyeceği kullanıcıya sorulmalı.
 - SKILL.md'deki spec driven bölüm gerçek bir projede uygulanarak doğrulandı; ayrıca alt ajanlarla baskı testi (writing-skills yöntemi) yapılmadı.
+- `auto`: beyin uzun markdown belgeyi JSON dizesi içinde verince ara sıra geçersiz JSON üretiyor (gerçek denemede 5 çağrının 1'i; tek düzeltme adımı kurtardı). Aday: `write_spec` içeriğini JSON dizesi yerine ayrı bir markdown bloğundan almak (davranış değişikliği: önce onay).
 - Entegrasyon testi CI'da çalışmıyor (gerçek opencode ister).
 
 ## Gelecekte çalışırken

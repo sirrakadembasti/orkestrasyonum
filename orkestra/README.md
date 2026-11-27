@@ -180,6 +180,23 @@ Görev durumları: `yapılacak` → `çalışıyor` → `doğrulanacak` → `bit
 
 **Kabul ölçütleri (`--criteria`):** Görev, karşıladığı spec ölçütlerinin kimliklerini (`G-2.3` biçimi) `plan add --criteria` ile taşır; `plan set <görev> --criteria …` listeyi değiştirir. `plan show` tablosunda ÖLÇÜT sütunu görünür. Projede `docs/spec/requirements.md` varsa (satır başında `G-2.3:`, `- G-2.3:`, `**G-2.3**:` biçimleri okunur) tablonun altına üç satır eklenir: `kapsanmayan ölçüt` (hiçbir göreve bağlanmamış), `bilinmeyen ölçüt` (görevde var, spec'te yok) ve `ölçüt kanıtlanan n/N` (yalnızca "bitti" görevlerin ölçütleri). Spec'te olmayan bir kimlik girilirse uyarı verilir ama kaydedilir; spec dosyası yoksa kapsama satırları çıkmaz. `plan show --json` çıktısında `coverage` alanı vardır (spec yoksa `null`).
 
+## Kendi yönettiği beyin (`auto`)
+Normalde beyin, SKILL.md'yi okuyan sohbet ajanıdır. `auto` ile beyin, seçtiğin bir **işçi CLI'ı** olur (örn. `claude`): orkestra onu her adımda **salt okunur** çağırır, beyin kararını tek bir JSON eylem bloğu olarak döner, dosyaları ve planı orkestra yazar. API anahtarı kullanılmaz; beyin dosya yazamaz, komut çalıştıramaz. Şu an **Faz 1** hazır: gereksinim, tasarım ve görev aşamaları. Uygulama/doğrulama döngüsü (Faz 2) henüz yok; `tasks` onaylanınca spec ve plan hazırdır ve SKILL.md akışıyla sürdürülür. Tasarım ve gereksinimler: [../docs/spec/auto-beyin/](../docs/spec/auto-beyin/).
+
+```bash
+node bin/orkestra.mjs auto start  --dir P --brain claude [--need derin] [--max-steps 40] -- "Giriş yapılan bir not uygulaması"
+node bin/orkestra.mjs auto run    --dir P                  # beyni bir şey beklenene kadar çalıştırır
+node bin/orkestra.mjs auto answer --dir P -- "Öğrenciler kullanacak"   # beynin sorusunu cevapla
+node bin/orkestra.mjs auto approve requirements --dir P    # docs/spec/requirements.md'yi okuduktan sonra
+node bin/orkestra.mjs auto revise  design --dir P -- "Mobil görünümü de yaz"   # onaylamayıp yeniden yazdır
+node bin/orkestra.mjs auto status --dir P [--json]
+```
+
+- **Aşamalar:** `requirements` → `design` → `tasks` → `execute`. İlk üçü senin onayını bekler; onaysız aşama atlanmaz, onaylanan aşamaya geri dönülmez. `auto run` bir şey beklenince durur: `cevap bekliyor` (beyin sordu), `onay bekliyor: <aşama>` (belge yazıldı), `hata: …` ya da Faz 2 devri.
+- **Belgeler:** beyin yalnızca `docs/spec/requirements.md`, `design.md` ve `tasks.md` dosyalarını yazar (kullanıcının kendi dosyasını ezmez). Gereksinimde ölçütler satır başında `G-1.1: …` biçiminde olmalıdır. `tasks` aşamasında beyin her görevi `plan_add` ile plana ekler; gereksinimdeki hiçbir ölçüt görevsiz kalamaz, kalırsa cevap reddedilir. `auto revise tasks` auto'nun eklediği yapılacak görevleri silip yeniden kurar, elle eklediklerine dokunmaz.
+- **Dayanıklılık:** durum `.orkestra/brain.json`'dadır (atomik yazılır); süreç ölürse `auto run` kaldığı yerden sürer. Aynı projede iki `auto run` çalışmaz; çalışırken `approve`/`revise` reddedilir. Geçersiz bir beyin cevabı için tek düzeltme adımı yapılır, olmazsa `hata` ile durur; `--max-steps` (varsayılan 40) aşılınca da durur. Beyin çağrıları `runs` listesinde "okuma" erişimiyle görünür; her çağrı için zaman aşımı `--timeout` (varsayılan 600 sn).
+- **Sınırlar:** `main`'e birleştirme, push ve dal silme yoktur; pasif işçiler görev alamaz. Tarayıcı gerektiren ölçütleri Faz 2'de sen doğrularsın.
+
 ## Kimlik durumları
 `aktif`, `bağlı değil`, `anahtar süresi dolmuş`, `geçersiz anahtar`, `bakiye/kredi yok`, `abonelik/lisans yok`, `giriş gerekli`, `model desteklenmiyor`, `zaman aşımı`, `kurulu değil`.
 Kimlik bilgisi `~/.local/share/opencode/auth.json` ve sağlayıcı ortam değişkenlerinden okunur; anahtarlar asla çıktıya yazılmaz.

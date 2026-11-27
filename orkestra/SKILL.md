@@ -37,6 +37,12 @@ $O plan add  --dir "<proje>" [--worker w] [--depends t1,t2] [--criteria G-1.1,G-
 $O plan set <görev> --dir "<proje>" [--status todo|doing|review|done|failed|blocked] [--criteria G-1.1,G-1.2] [--note "…"]   # --criteria listeyi değiştirir
 $O plan show --dir "<proje>" [--json]   # görevler, hazır olanlar, doğrulanacaklar
 $O plan verify --dir "<proje>" [--task tN] [--json]   # doğrulanacak görevlerin ölçüt kontrol listesi (salt okunur)
+$O auto start --dir "<proje>" --brain <işçi> [--need hizli|normal|derin] [--max-steps n] -- "<hedef>"   # orkestranın kendi beyni (aşağıda)
+$O auto run --dir "<proje>" [--timeout sn]      # beyni onay/cevap/hata beklenene kadar çalıştırır
+$O auto status --dir "<proje>" [--json]         # aşama, bekleme nedeni, adım sayısı, son kararlar
+$O auto approve <aşama> --dir "<proje>" [--note "…"]   # bekleyen aşama belgesini onaylar
+$O auto revise <aşama> --dir "<proje>" -- "<not>"      # belgeyi notla yeniden yazdırır
+$O auto answer --dir "<proje>" -- "<cevap>"            # beynin sorusunu cevaplar
 $O run <işçi> --dir "<proje>" --task <görev> … -- "<prompt>"   # çalışmayı plandaki göreve bağlar
 ```
 
@@ -82,6 +88,19 @@ Kullanıcı bir uygulamanın orkestrasyonla oluşturulmasını ya da geliştiril
 - **Var olan proje:** Spec yoksa önce mevcut davranıştan spec çıkar (ne yapıyor, ne yapmıyor) ve kullanıcıyla eksikleri konuşarak onaylat; sonra değişikliğe geç.
 - Spec belgeleri projenin git'inde tutulur; plan dosyası (`<proje>/.orkestra/plan.json`) görev durumlarının tek doğruluk kaynağıdır. Bağlamın kaybolursa ya da yeni oturumda önce `docs/spec/` belgelerini oku, sonra `plan show`.
 - Dal birleştirme, push, silme gibi geri dönüşü zor adımları kullanıcıya sormadan yapma.
+
+## Orkestranın kendi beyni (`auto`, Faz 1: spec aşamaları)
+Kullanıcı "orkestranın kendi beyniyle / auto ile yürüt" derse bu yolu kullan; aksi hâlde yukarıdaki "Proje yürütme" akışını sen yürütürsün. Beyin, kullanıcının seçtiği bir **işçi CLI'ıdır** (varsayılan ihtiyaç `derin`) ve her adımda **salt okunur** çağrılır: kararını JSON eylem olarak döner, dosyaları ve planı orkestra yazar. Faz 1'de gereksinim, tasarım ve görev aşamalarını yürütür; uygulama ve doğrulama (execute) hâlâ sendedir.
+
+1. Önce çalışma dalını kur ("Proje yürütme" 2. adım), sonra `auto start --dir P --brain <işçi> -- "<hedef>"` (işçi kurulu ve pasif olmamalı; `profile` ile seç). Spec belgeleri `docs/spec/` altına, durum `.orkestra/brain.json`'a yazılır.
+2. `auto run --dir P` beyni bir şey beklenene kadar çalıştırır. 2 dakikadan uzun sürebilir: arka planda başlat (`--timeout sn`, varsayılan 600). Çıktının son satırı beklenen şeyi söyler:
+   - **`cevap bekliyor`:** soruları kullanıcıya aynen ilet, cevabını `auto answer --dir P -- "<cevap>"` ile ver, tekrar `auto run`.
+   - **`onay bekliyor: <aşama>`:** `docs/spec/<aşama>.md` dosyasını kullanıcıya göster. Kullanıcı onaylarsa `auto approve <aşama> --dir P [--note "…"]`; düzeltme isterse `auto revise <aşama> --dir P -- "<kullanıcının notu>"`; sonra `auto run`. Aşamalar sırayla: `requirements` → `design` → `tasks`.
+   - **`hata:`** nedenini kullanıcıya söyle (`auto status`, `watch <kimlik>`). Beyin cevabı iki denemede de geçersizse ya da `--max-steps` aşıldıysa durur; beyin işçisini ya da sınırı değiştirmek için yeni bir `auto start` gerekir (önce `.orkestra/brain.json`'ı silmek kullanıcının kararıdır).
+   - **Faz 2 devri** (`tasks` onaylandı): spec ve plan hazır; "Proje yürütme" 6. adımdan (Uygula) kendin devam et: `plan show`, `run --task`, `plan verify`.
+3. **Onayı kullanıcının yerine verme.** `approve` ve `revise` yalnızca kullanıcının o aşama için açık sözüyle çalıştırılır; belgeyi göstermeden onaylama. `auto run` sürerken `approve`/`revise` reddedilir.
+4. Beyin hiçbir şeyi `main`'e birleştirmez, push etmez, dal silmez; yalnızca `docs/spec/{requirements,design,tasks}.md` yazar ve plana görev ekler. Projede kullanıcının kendi `docs/spec/<aşama>.md` dosyası varsa ezilmez, `auto run` hatayla durur. `tasks` aşamasını `revise` etmek, auto'nun eklediği yapılacak görevleri plandan silip yeniden kurar; senin elle eklediğin görevlere dokunmaz.
+5. Bağlamın kaybolursa `auto status` ve `plan show` durumun tek kaynağıdır; oradan devam et.
 
 ## Tek görev akışı
 1. **Proje yolu:** Kullanıcı yolu verdiyse onu `--dir` ile ver. Vermediyse sor; tahmin etme. İşçi o klasörde çalışır ve dosyaları orada görür.
