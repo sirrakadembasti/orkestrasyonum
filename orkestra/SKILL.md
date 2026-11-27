@@ -36,6 +36,7 @@ $O plan init --dir "<proje>" -- "<hedef>"
 $O plan add  --dir "<proje>" [--worker w] [--depends t1,t2] [--criteria G-1.1,G-1.2] [--note "…"] -- "<görev>"
 $O plan set <görev> --dir "<proje>" [--status todo|doing|review|done|failed|blocked] [--criteria G-1.1,G-1.2] [--note "…"]   # --criteria listeyi değiştirir
 $O plan show --dir "<proje>" [--json]   # görevler, hazır olanlar, doğrulanacaklar
+$O plan verify --dir "<proje>" [--task tN] [--json]   # doğrulanacak görevlerin ölçüt kontrol listesi (salt okunur)
 $O run <işçi> --dir "<proje>" --task <görev> … -- "<prompt>"   # çalışmayı plandaki göreve bağlar
 ```
 
@@ -69,6 +70,7 @@ Kullanıcı bir uygulamanın orkestrasyonla oluşturulmasını ya da geliştiril
    - Worktree'de çalışmış bir işçiye düzeltme verirken `--continue <kimlik> --write --worktree` kullan: oturum işçinin kendi dalında sürer, düzeltme o dala yeni commit olur; dalı daha önce birleştirdiysen yeniden birleştir. `--worktree` verilmezse devam ana klasörde yazar.
 7. **Doğrula — ölçüt ölçüt:** İşçi bitince görev **doğrulanacak** olur. İşçinin "testler geçti" raporu kanıt değildir.
    - Dalı birleştirdikten sonra testleri **kendin** çalıştır: işçinin kopyasında başka görevlerin dosyaları yoktu, birleşince kırılabilir.
+   - **Önce listeyi al:** `plan verify --dir P` (tek görev için `--task tN`) doğrulanacak görevlerin ölçütlerini spec metniyle `[ ] G-1.1: …` kontrol listesi olarak basar. Listedeki **her** ölçütü sırayla yokla; atladığın ya da kanıtlayamadığın ölçüt kalırsa görevi `done` yapma. Ölçüt bağlı olmayan görev (listede "ölçüt bağlı değil" yazar) için önce `plan set tN --criteria …` ile bağla. Kabul raporunda her ölçüt için kanıtı yaz.
    - Görevin her kabul ölçütünü tek tek kanıtla: otomatik test ve uygulamayı gerçekten çalıştırıp tarayıcıda/terminalde senaryo. Senaryoyu yalnızca kurallara uyan girdilerle değil, gerçek bir kullanıcının yazacağı girdilerle de dene: yanlış, boş, kısa, uzun, Türkçe karakterli, boşluklu.
    - Ekranı onaylı taslakla karşılaştır; ekran görüntüsüne "çalışıyor mu" diye değil "taslaktaki gibi ve iyi görünüyor mu" diye bak. Görsel bozukluk da ölçüt ihlalidir.
    - İşçiler genellikle tarayıcı açamaz; arayüz ölçütlerini (görünüm, odak, klavye, hız) yalnızca DOM'suz testlerle "doğrulanmış" sayar. Arayüz ölçütü tarayıcıda senin denemen olmadan bitti sayılmaz.

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, updatePlan } from '../src/plan.mjs';
+import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, specCriterionTexts, updatePlan, verifyList } from '../src/plan.mjs';
 
 const project = () => mkdtempSync(join(tmpdir(), 'orkestra-plan-'));
 
@@ -129,4 +129,50 @@ test('ölçüt: kapsanmayan, bilinmeyen ve kanıtlanan ölçütler hesaplanır (
   assert.deepEqual(cov.unknown, ['G-9.9']);
   assert.deepEqual(cov.proven, ['G-1.1', 'G-1.2']);
   assert.equal(cov.total, 4);
+});
+
+// plan verify: doğrulanacak görevlerin ölçüt kontrol listesi (V-1…V-7).
+const specDir = (lines) => {
+  const dir = project();
+  mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'spec', 'requirements.md'), lines.join('\n'));
+  return dir;
+};
+
+test('doğrulama: spec ölçütlerinin metni okunur, kalın işaretler atılır, ilk satır alınır (V-3)', () => {
+  const dir = specDir(['G-1.1: Kullanıcı kayıt olabilir', '- G-1.2: **Kısa** şifre reddedilir', '**G-2.1**: Not eklenir', '  devam satırı sayılmaz']);
+  assert.deepEqual(specCriterionTexts(dir), { 'G-1.1': 'Kullanıcı kayıt olabilir', 'G-1.2': 'Kısa şifre reddedilir', 'G-2.1': 'Not eklenir' });
+  assert.deepEqual(specCriteria(dir), ['G-1.1', 'G-1.2', 'G-2.1'], 'kimlik listesi aynı sırada');
+  assert.equal(specCriterionTexts(project()), null, 'spec yoksa null');
+});
+
+test('doğrulama: yalnızca review görevleri, ölçüt metni ve spec dışı etiketiyle listelenir (V-1, V-2, V-3, V-4)', () => {
+  const dir = project();
+  initPlan(dir, 'hedef');
+  updatePlan(dir, (p) => {
+    addTask(p, { title: 'Kayıt', worker: 'codex', criteria: ['G-1.1', 'G-9.9'] });
+    addTask(p, { title: 'Ölçütsüz' });
+    addTask(p, { title: 'Bitmiş', criteria: ['G-1.1'] });
+    addTask(p, { title: 'Yapılacak' });
+    setTask(p, 't1', { status: 'review', run: 'codex-1', branch: 'orkestra/codex-x', note: 'işçi: testler geçti' });
+    setTask(p, 't2', { status: 'review' });
+    setTask(p, 't3', { status: 'done' });
+  });
+  const texts = { 'G-1.1': 'Kullanıcı kayıt olabilir' };
+  const list = verifyList(readPlan(dir), texts);
+  assert.deepEqual(list.map((t) => t.id), ['t1', 't2'], 'yalnızca doğrulanacaklar');
+  assert.deepEqual(list[0].criteria, [
+    { id: 'G-1.1', text: 'Kullanıcı kayıt olabilir', inSpec: true },
+    { id: 'G-9.9', text: null, inSpec: false },
+  ]);
+  assert.equal(list[0].run, 'codex-1');
+  assert.equal(list[0].branch, 'orkestra/codex-x');
+  assert.deepEqual(list[0].notes, ['işçi: testler geçti']);
+  assert.deepEqual(list[1].criteria, [], 'ölçütsüz görev yine listelenir');
+  // Spec yoksa (texts null) kimlikler listelenir, inSpec belirsiz sayılmaz: true.
+  assert.deepEqual(verifyList(readPlan(dir), null)[0].criteria, [
+    { id: 'G-1.1', text: null, inSpec: true }, { id: 'G-9.9', text: null, inSpec: true },
+  ]);
+  assert.deepEqual(verifyList(readPlan(dir), texts, { task: 't4' }).map((t) => t.id), ['t4'], 'task: durumu ne olursa olsun');
+  assert.throws(() => verifyList(readPlan(dir), texts, { task: 't99' }), /bilinmeyen görev/);
 });

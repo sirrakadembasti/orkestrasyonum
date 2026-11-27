@@ -3,7 +3,7 @@
 Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
 
 ## Durum
-- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 90 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
+- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 93 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
 - GitHub: `sirrakadembasti/orkestrasyonum`, **herkese açık** (gizli depoda Actions faturalama engeline takıldığı için açıldı), dal `master`. CI: Windows + Node 22, `npm test` — son çalışma yeşil.
 - Yetenekler: `status` (+ `--probe`), `models`, `run` (`--write`, `--worktree`, `--continue` — worktree çalışmasının devamı `--continue --write --worktree` ile işçinin dalında, `--task`, `--need/--model/--effort`, `--timeout`, `--stream`), `plan` (init/add/set/show), `profile` (DOĞRULANAN + ÇIKIŞ), `runs`, `watch`.
 - SKILL.md: beyin için **spec driven proje yürütme** (gereksinim → tasarım/taslak → görevler → uygula → ölçüt ölçüt doğrula → kullanıcı kabulü) ve not uygulaması v2'den çıkan dersler.
@@ -14,15 +14,13 @@ Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 2. **Plugin'e dönüştürme:** İşçi kaydı, kimlik/durum kontrolü, model katmanları ve eforla birlikte bir Claude Code eklentisi seçeneği konuşulmuştu; kullanıcı şimdilik SKILL.md'yi açık yolla çağırmayı tercih ediyor (hiçbir skills klasörüne kurulmaz).
 3. **Kimlikler (kullanıcının işi, anahtarlara dokunma):** OpenCode Go anahtarı; `kimi` girişi (`orkestra.config.json`'da pasif). opencode-go'ya dokunulmaması istendi.
 
-## Not uygulaması v2'den çıkan geliştirme adayları (henüz yapılmadı)
-- **Tarayıcı doğrulaması:** İşçiler tarayıcı açamıyor; arayüz ölçütlerini beyin doğruluyor. Orkestrada bunu kolaylaştıran bir şey yok.
-
 ## Yapılanlar (2026-11-21 … 2026-11-27)
 - **`--continue` + `--worktree`:** Devam, işçinin dalında ve önceki kopyanın aynı geçici yolunda açılan worktree'de sürer (claude oturumu klasöre bağlı). Değişiklik o dala yeni commit olur; değişiklik yoksa dal korunur; silinmiş dal aynı adla HEAD'den açılır; dal başka yerde checkout ise ya da önceki çalışma worktree'de değilse reddedilir. `--worktree` verilmeyen devam eskisi gibi ana klasörde. Gerçek claude (haiku) ve codex ile denendi: ikisi de önceki dosyayı hatırladı, ikinci commit aynı dala düştü.
 - **Küçük düzeltmeler paketi:** (D-1) salt okunur her agy çağrısının prompt'una "Yalnızca oku ve raporla; komut çalıştırma, dosya değiştirme." notu eklenir, çalışma kaydındaki prompt değişmez, iki kez eklenmez. (D-2) 0 çıkışlı kısa cevapta tek başına "401"/"unauthorized" kimlik hatası sayılmaz; `Error:` satırında ya da hatalı çıkışta sayılır, diğer kimlik kalıpları (login fail, expired…) kısa cevapta yine yakalanır.
 - **Plan ↔ spec bağı:** `plan add|set --criteria G-1.1,G-1.2` görevde `criteria` alanı; `plan show` ÖLÇÜT sütunu ve (docs/spec/requirements.md varsa) kapsanmayan/bilinmeyen/kanıtlanan ölçüt satırları, `--json`da `coverage`. Spec dışı kimlik uyarı verir ama kaydedilir.
 - **Birleşmiş dal temizliği:** `branches` (işçi dalları: birleşmiş/birleşmemiş/kullanımda, bağlı görev) ve `branches clean [--yes]` (varsayılan kuru çalıştırma; yalnızca birleşmiş dalları `git branch -d` ile siler). `orkestra-hedef/*` ve kullanıcı dallarına dokunmaz. Not uygulamasında (7 birleşmiş dal) salt okunur denendi; silme kullanıcı onayı bekliyor.
 - **İşçi raporundaki yollar:** worktree işçisinin raporunda geçen kopya yolları (markdown, file:///, düz; büyük/küçük harf, %20) proje klasörüne çevrilir; günlük ve `--stream` ham kalır; stderr notu dosyaların dal birleşene kadar projede olmadığını söyler. Gerçek codex ile denendi.
+- **Doğrulama listesi (`plan verify`):** doğrulanacak görevlerin ölçütlerini spec metniyle `[ ] G-1.1: …` listesi olarak basar (`--task`, `--json`); salt okunur; SKILL.md adım 7 listeyi almayı ve her ölçütü yoklamayı şart koşar. Kapsam dışı kalanlar (istenirse sonraya): ölçüt türü işareti (tarayıcı/test), uygulamayı ayağa kaldıran `serve`, kanıtın plana kaydı.
 
 ## Küçük açık noktalar
 - `skill-test/slugify.js`: ilk sürümde yazma modunu denemek için kullanılan örnek dosya; hiçbir test kullanmıyor. Silinip silinmeyeceği kullanıcıya sorulmalı.

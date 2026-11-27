@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { STATUS_TEXT } from '../src/classify.mjs';
 import { DEFAULT_EFFORT, DEFAULT_NEED, EFFORTS, NEEDS } from '../src/effort.mjs';
 import { assertCanWrite, resolveProjectDir, runWorker, selectModelAndEffort } from '../src/runner.mjs';
-import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, updatePlan } from '../src/plan.mjs';
+import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, specCriterionTexts, updatePlan, verifyList } from '../src/plan.mjs';
 import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
@@ -242,6 +242,20 @@ async function main() {
       console.log(`${task.id} → ${TASK_TEXT[task.status]}`);
       return;
     }
+    if (sub === 'verify') {
+      // Salt okunur: doğrulanacak görevlerin ölçüt kontrol listesi.
+      const list = verifyList(readPlan(dir), specCriterionTexts(dir), { task: typeof flags.task === 'string' ? flags.task : undefined });
+      if (flags.json) { console.log(JSON.stringify({ tasks: list }, null, 2)); return; }
+      if (!list.length) { console.log('doğrulanacak görev yok'); return; }
+      for (const t of list) {
+        console.log(`${t.id} · ${t.title} · ${TASK_TEXT[t.status]} · işçi: ${t.worker ?? '—'} · son çalışma: ${t.run ?? '—'}${t.branch ? ` · dal: ${t.branch}` : ''}`);
+        for (const n of t.notes) console.log(`  not: ${n}`);
+        if (!t.criteria.length) console.log("  ölçüt bağlı değil: görevi elle doğrula ya da 'plan set " + t.id + " --criteria …' ile bağla");
+        for (const c of t.criteria) console.log(`  [ ] ${c.id}${c.text ? `: ${c.text}` : ''}${c.inSpec ? '' : " (spec'te yok)"}`);
+        console.log('');
+      }
+      return;
+    }
     if (sub === 'show' || sub === undefined) {
       const plan = readPlan(dir);
       const ready = readyTasks(plan);
@@ -263,7 +277,7 @@ async function main() {
       }
       return;
     }
-    throw new Error(`Bilinmeyen plan komutu: ${sub} (init | add | set | show)`);
+    throw new Error(`Bilinmeyen plan komutu: ${sub} (init | add | set | show | verify)`);
   }
 
   if (command === 'profile') {

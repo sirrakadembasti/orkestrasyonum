@@ -223,3 +223,35 @@ test('komut satırı: worktree raporundaki yollar proje klasörüne çevrilir, g
   const log = readFileSync(r.stderr.match(/günlük: (.+)/)[1].trim(), 'utf8');
   assert.match(log, /orkestra-worktrees/, 'günlük işçinin ham çıktısıdır');
 });
+
+// plan verify (V-1…V-7).
+test('komut satırı: plan verify doğrulanacak görevleri ölçüt kontrol listesiyle basar, planı değiştirmez', winOnly, () => {
+  const { dir, cli } = setup();
+  cli('ok', 'plan', 'init', '--dir', dir, '--', 'hedef');
+  assert.match(cli('ok', 'plan', 'verify', '--dir', dir).stdout, /doğrulanacak görev yok/);
+  mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'spec', 'requirements.md'), 'G-1.1: Kullanıcı kayıt olabilir\nG-1.2: Kısa şifre reddedilir\n');
+  cli('ok', 'plan', 'add', '--dir', dir, '--criteria', 'G-1.1,G-1.2,G-9.9', '--', 'Kayıt');
+  cli('ok', 'plan', 'add', '--dir', dir, '--', 'Ölçütsüz');
+  cli('ok', 'plan', 'add', '--dir', dir, '--', 'Henüz değil');
+  cli('ok', 'plan', 'set', 't1', '--dir', dir, '--status', 'review', '--note', 'işçi bitirdi');
+  cli('ok', 'plan', 'set', 't2', '--dir', dir, '--status', 'review');
+  const before = readFileSync(join(dir, '.orkestra', 'plan.json'), 'utf8');
+
+  const out = cli('ok', 'plan', 'verify', '--dir', dir);
+  assert.equal(out.status, 0, out.stderr);
+  assert.ok(out.stdout.includes('t1 · Kayıt'));
+  assert.ok(out.stdout.includes('[ ] G-1.1: Kullanıcı kayıt olabilir'));
+  assert.ok(out.stdout.includes('[ ] G-1.2: Kısa şifre reddedilir'));
+  assert.ok(out.stdout.includes("[ ] G-9.9 (spec'te yok)"));
+  assert.ok(out.stdout.includes('işçi bitirdi'), 'notlar görünür');
+  assert.match(out.stdout, /t2 · Ölçütsüz[\s\S]*ölçüt bağlı değil/);
+  assert.doesNotMatch(out.stdout, /Henüz değil/, 'review olmayan görev listelenmez');
+  assert.equal(readFileSync(join(dir, '.orkestra', 'plan.json'), 'utf8'), before, 'plan değişmez');
+
+  assert.ok(cli('ok', 'plan', 'verify', '--dir', dir, '--task', 't3').stdout.includes('t3 · Henüz değil'), '--task durumdan bağımsız');
+  assert.match(cli('ok', 'plan', 'verify', '--dir', dir, '--task', 't99').stderr, /bilinmeyen görev/);
+  const json = JSON.parse(cli('ok', 'plan', 'verify', '--dir', dir, '--json').stdout);
+  assert.deepEqual(json.tasks.map((t) => t.id), ['t1', 't2']);
+  assert.deepEqual(json.tasks[0].criteria[0], { id: 'G-1.1', text: 'Kullanıcı kayıt olabilir', inSpec: true });
+});

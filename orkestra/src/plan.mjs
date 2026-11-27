@@ -89,14 +89,31 @@ export function parseCriteria(text) {
 // Spec'teki ölçüt kimlikleri: <proje>/docs/spec/requirements.md içinde satır başında "G-2.3:" olarak geçenler
 // ("- G-2.3:", "**G-2.3**:", "**G-2.3:**" dahil). Dosya yoksa null: kapsama hesaplanmaz.
 export function specCriteria(dir) {
+  const texts = specCriterionTexts(dir);
+  return texts ? Object.keys(texts) : null;
+}
+
+// Aynı ölçütler, metinleriyle: { 'G-1.1': 'Kullanıcı kayıt olabilir' } (satırın kalanı, kalın işaretleri atılmış;
+// kimlik tekrar ederse ilki). Dosya yoksa null.
+export function specCriterionTexts(dir) {
   const file = join(dir, 'docs', 'spec', 'requirements.md');
   if (!existsSync(file)) return null;
-  const ids = [];
+  const texts = {};
   for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const id = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)+)(?:\*\*)?:(?:\*\*)?/)?.[1];
-    if (id && !ids.includes(id)) ids.push(id);
+    const m = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)+)(?:\*\*)?:(?:\*\*)?(.*)$/);
+    if (m && !(m[1] in texts)) texts[m[1]] = m[2].replace(/\*\*/g, '').trim();
   }
-  return ids;
+  return texts;
+}
+
+// plan verify: doğrulanacak ("review") görevler ve ölçüt kontrol listesi; { task } verilirse yalnızca o görev, durumu ne olursa olsun.
+// texts: specCriterionTexts sonucu (spec yoksa null: metin yok, kimlikler spec dışı sayılmaz).
+export function verifyList(plan, texts, { task } = {}) {
+  const tasks = task ? [findTask(plan, task)] : plan.tasks.filter((t) => t.status === 'review');
+  return tasks.map((t) => ({
+    id: t.id, title: t.title, status: t.status, worker: t.worker, run: t.runs.at(-1) ?? null, branch: t.branch, notes: t.notes,
+    criteria: (t.criteria ?? []).map((id) => ({ id, text: texts?.[id] || null, inSpec: texts ? id in texts : true })),
+  }));
 }
 
 // Görevlerin ölçütlerini spec ile karşılaştırır. proven: yalnızca "done" görevlerin spec'te olan ölçütleri.
