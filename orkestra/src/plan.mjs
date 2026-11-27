@@ -76,26 +76,62 @@ const findTask = (plan, id) => {
   return task;
 };
 
-export function addTask(plan, { title, worker = null, depends = [], note = null }) {
+// Kabul ölçütü kimliği: harfle başlayan ön ek, sayı ve en az bir ".sayı" (G-2.3, KAYIT-1.10).
+const CRITERION_ID = /^[A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)+$/;
+
+// "G-1.1, G-1.2" → ['G-1.1', 'G-1.2']: kırpılır, tekrarlar atılır, biçimi bozuk kimlik reddedilir.
+export function parseCriteria(text) {
+  const ids = String(text ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  for (const id of ids) if (!CRITERION_ID.test(id)) throw new Error(`geçersiz ölçüt kimliği: ${id} (beklenen biçim: G-2.3)`);
+  return [...new Set(ids)];
+}
+
+// Spec'teki ölçüt kimlikleri: <proje>/docs/spec/requirements.md içinde satır başında "G-2.3:" olarak geçenler
+// ("- G-2.3:", "**G-2.3**:", "**G-2.3:**" dahil). Dosya yoksa null: kapsama hesaplanmaz.
+export function specCriteria(dir) {
+  const file = join(dir, 'docs', 'spec', 'requirements.md');
+  if (!existsSync(file)) return null;
+  const ids = [];
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const id = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)+)(?:\*\*)?:(?:\*\*)?/)?.[1];
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+// Görevlerin ölçütlerini spec ile karşılaştırır. proven: yalnızca "done" görevlerin spec'te olan ölçütleri.
+export function criteriaCoverage(plan, spec) {
+  const used = new Set(plan.tasks.flatMap((t) => t.criteria ?? []));
+  const proven = new Set(plan.tasks.filter((t) => t.status === 'done').flatMap((t) => t.criteria ?? []));
+  return {
+    uncovered: spec.filter((id) => !used.has(id)),
+    unknown: [...used].filter((id) => !spec.includes(id)),
+    proven: spec.filter((id) => proven.has(id)),
+    total: spec.length,
+  };
+}
+
+export function addTask(plan, { title, worker = null, depends = [], note = null, criteria = [] }) {
   if (!title?.trim()) throw new Error('görev için başlık gerekli');
   for (const d of depends) findTask(plan, d);
   const n = plan.tasks.reduce((max, t) => Math.max(max, Number(t.id.slice(1)) || 0), 0) + 1;
   const now = new Date().toISOString();
   const task = {
-    id: `t${n}`, title: title.trim(), worker, depends, status: 'todo',
+    id: `t${n}`, title: title.trim(), worker, depends, status: 'todo', criteria,
     runs: [], branch: null, notes: note ? [note] : [], history: [], createdAt: now, updatedAt: now,
   };
   plan.tasks.push(task);
   return task;
 }
 
-export function setTask(plan, id, { status, worker, run, branch, note } = {}) {
+export function setTask(plan, id, { status, worker, run, branch, note, criteria } = {}) {
   const task = findTask(plan, id);
   if (status !== undefined && !TASK_STATUSES.includes(status)) {
     throw new Error(`geçersiz durum: ${status} (geçerli: ${TASK_STATUSES.join(', ')})`);
   }
   const now = new Date().toISOString();
   if (worker !== undefined) task.worker = worker;
+  if (criteria !== undefined) task.criteria = criteria;
   if (run && !task.runs.includes(run)) task.runs.push(run);
   if (branch !== undefined) task.branch = branch;
   if (note) task.notes.push(note);

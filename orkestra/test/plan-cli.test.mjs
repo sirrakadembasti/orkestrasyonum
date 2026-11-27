@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -163,4 +163,41 @@ test('komut satırı: worktree çalışmasının devamı aynı dalda ve aynı yo
   assert.match(busy.stderr, /başka bir yerde checkout/);
   assert.doesNotMatch(busy.stderr, /\[izleme\] kimlik/, 'çalışma kaydı açılmaz');
   assert.deepEqual(readPlan(dir).tasks[0], before);
+});
+
+// Plan ↔ spec bağı (P-1…P-5).
+test('komut satırı: plan add/set --criteria ve plan show ölçüt kapsaması', winOnly, () => {
+  const { dir, cli } = setup();
+  cli('ok', 'plan', 'init', '--dir', dir, '--', 'hedef');
+  // Spec yokken: ölçüt kaydedilir, kapsama satırları çıkmaz, uyarı yoktur.
+  const add1 = cli('ok', 'plan', 'add', '--dir', dir, '--criteria', 'G-1.1,G-1.2', '--', 'Kayıt');
+  assert.equal(add1.status, 0, add1.stderr);
+  assert.doesNotMatch(add1.stderr, /uyarı/);
+  const noSpec = cli('ok', 'plan', 'show', '--dir', dir);
+  assert.match(noSpec.stdout, /ÖLÇÜT/);
+  assert.match(noSpec.stdout, /G-1\.1,G-1\.2/);
+  assert.doesNotMatch(noSpec.stdout, /kapsanmayan|kanıtlanan/);
+
+  assert.match(cli('ok', 'plan', 'add', '--dir', dir, '--criteria', 'xyz', '--', 'Kötü').stderr, /geçersiz ölçüt kimliği/);
+  assert.equal(readPlan(dir).tasks.length, 1, 'geçersiz kimlikle görev eklenmez');
+
+  mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'spec', 'requirements.md'), 'G-1.1: a\nG-1.2: b\nG-2.1: c\n');
+  // Spec'te olmayan kimlik: uyarı verir ama kaydeder.
+  const add2 = cli('ok', 'plan', 'add', '--dir', dir, '--criteria', 'G-9.9', '--', 'Hayalet');
+  assert.equal(add2.status, 0, add2.stderr);
+  assert.match(add2.stderr, /uyarı.*G-9\.9/);
+  const set = cli('ok', 'plan', 'set', 't1', '--dir', dir, '--status', 'done');
+  assert.equal(set.status, 0, set.stderr);
+  const setC = cli('ok', 'plan', 'set', 't2', '--dir', dir, '--criteria', 'G-2.1');
+  assert.equal(setC.status, 0, setC.stderr);
+  assert.equal(setC.stderr.includes('uyarı'), false);
+
+  const show = cli('ok', 'plan', 'show', '--dir', dir);
+  assert.match(show.stdout, /kapsanmayan ölçüt: yok/);
+  assert.match(show.stdout, /bilinmeyen ölçüt: yok/);
+  assert.match(show.stdout, /ölçüt kanıtlanan: 2\/3/);
+  const json = JSON.parse(cli('ok', 'plan', 'show', '--dir', dir, '--json').stdout);
+  assert.deepEqual(json.plan.tasks[0].criteria, ['G-1.1', 'G-1.2']);
+  assert.deepEqual(json.coverage, { uncovered: [], unknown: [], proven: ['G-1.1', 'G-1.2'], total: 3 });
 });

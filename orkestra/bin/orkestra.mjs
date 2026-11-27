@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { STATUS_TEXT } from '../src/classify.mjs';
 import { DEFAULT_EFFORT, DEFAULT_NEED, EFFORTS, NEEDS } from '../src/effort.mjs';
 import { assertCanWrite, resolveProjectDir, runWorker, selectModelAndEffort } from '../src/runner.mjs';
-import { addTask, initPlan, planPath, readPlan, readyTasks, setTask, updatePlan } from '../src/plan.mjs';
+import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, updatePlan } from '../src/plan.mjs';
 import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
@@ -203,36 +203,56 @@ async function main() {
       console.log(`plan oluşturuldu: ${planPath(dir)}`);
       return;
     }
+    // Spec'te (docs/spec/requirements.md) olmayan ölçüt kimliği uyarı verir ama kaydedilir.
+    const warnUnknownCriteria = (criteria) => {
+      const spec = specCriteria(dir);
+      const unknown = spec ? criteria.filter((id) => !spec.includes(id)) : [];
+      if (unknown.length) console.error(`[uyarı] spec'te olmayan ölçüt: ${unknown.join(', ')}`);
+    };
     if (sub === 'add') {
+      const criteria = typeof flags.criteria === 'string' ? parseCriteria(flags.criteria) : [];
       const task = updatePlan(dir, (p) => addTask(p, {
         title: args.join(' '),
         worker: typeof flags.worker === 'string' ? flags.worker : null,
         depends: typeof flags.depends === 'string' ? flags.depends.split(',').map((s) => s.trim()).filter(Boolean) : [],
         note: typeof flags.note === 'string' ? flags.note : null,
+        criteria,
       }));
+      warnUnknownCriteria(criteria);
       console.log(`${task.id} eklendi: ${task.title}`);
       return;
     }
     if (sub === 'set') {
+      const criteria = typeof flags.criteria === 'string' ? parseCriteria(flags.criteria) : undefined;
       const task = updatePlan(dir, (p) => setTask(p, args[0], {
         status: typeof flags.status === 'string' ? flags.status : undefined,
         worker: typeof flags.worker === 'string' ? flags.worker : undefined,
         note: typeof flags.note === 'string' ? flags.note : undefined,
+        criteria,
       }));
+      if (criteria) warnUnknownCriteria(criteria);
       console.log(`${task.id} → ${TASK_TEXT[task.status]}`);
       return;
     }
     if (sub === 'show' || sub === undefined) {
       const plan = readPlan(dir);
       const ready = readyTasks(plan);
-      if (flags.json) { console.log(JSON.stringify({ plan, ready }, null, 2)); return; }
+      const spec = specCriteria(dir);
+      const coverage = spec ? criteriaCoverage(plan, spec) : null; // spec yoksa kapsama hesaplanmaz
+      if (flags.json) { console.log(JSON.stringify({ plan, ready, coverage }, null, 2)); return; }
       console.log(`hedef: ${plan.goal}`);
       if (!plan.tasks.length) { console.log('henüz görev yok'); return; }
-      printTable(['GÖREV', 'DURUM', 'İŞÇİ', 'BAĞIMLI', 'SON ÇALIŞMA', 'DAL', 'BAŞLIK'], plan.tasks.map((t) => [
-        t.id, TASK_TEXT[t.status], t.worker ?? '—', t.depends.join(',') || '—', t.runs.at(-1) ?? '—', t.branch ?? '—', t.title,
+      printTable(['GÖREV', 'DURUM', 'İŞÇİ', 'BAĞIMLI', 'ÖLÇÜT', 'SON ÇALIŞMA', 'DAL', 'BAŞLIK'], plan.tasks.map((t) => [
+        t.id, TASK_TEXT[t.status], t.worker ?? '—', t.depends.join(',') || '—', (t.criteria ?? []).join(',') || '—',
+        t.runs.at(-1) ?? '—', t.branch ?? '—', t.title,
       ]));
       const count = (s) => plan.tasks.filter((t) => t.status === s).length;
       console.log(`\nhazır: ${ready.map((t) => t.id).join(', ') || 'yok'} · doğrulanacak: ${count('review')} · bitti: ${count('done')}/${plan.tasks.length}`);
+      if (coverage) {
+        console.log(`kapsanmayan ölçüt: ${coverage.uncovered.join(', ') || 'yok'}`);
+        console.log(`bilinmeyen ölçüt: ${coverage.unknown.join(', ') || 'yok'}`);
+        console.log(`ölçüt kanıtlanan: ${coverage.proven.length}/${coverage.total}`);
+      }
       return;
     }
     throw new Error(`Bilinmeyen plan komutu: ${sub} (init | add | set | show)`);

@@ -155,13 +155,15 @@ Beynin kalıcı planı projede tutulur: `<proje>/.orkestra/plan.json`. Bağlam k
 ```bash
 node bin/orkestra.mjs plan init --dir P -- "Not uygulaması"
 node bin/orkestra.mjs plan add  --dir P --worker codex -- "API katmanını yaz"
-node bin/orkestra.mjs plan add  --dir P --depends t1 --note "testler geçmeli" -- "API testlerini yaz"
+node bin/orkestra.mjs plan add  --dir P --depends t1 --criteria G-2.1,G-2.3 --note "testler geçmeli" -- "API testlerini yaz"
 node bin/orkestra.mjs plan show --dir P            # görevler, hazır olanlar, doğrulanacaklar
 node bin/orkestra.mjs run codex --dir P --write --task t1 -- "API katmanını yaz"
 node bin/orkestra.mjs plan set t1 --dir P --status done --note "testler geçti"
 ```
 
 Görev durumları: `yapılacak` → `çalışıyor` → `doğrulanacak` → `bitti` (ya da `başarısız` / `engelli`). `run --task` görevi başlarken "çalışıyor", işçi başarıyla bitince **"doğrulanacak"** yapar; "bitti" kararı sonucu kontrol eden beyindedir. Paralel işçilerin plan güncellemeleri dosya kilidiyle sıraya girer. `.orkestra/` klasörünü projenin git'ine almak ya da `.gitignore`'a eklemek proje sahibinin tercihidir.
+
+**Kabul ölçütleri (`--criteria`):** Görev, karşıladığı spec ölçütlerinin kimliklerini (`G-2.3` biçimi) `plan add --criteria` ile taşır; `plan set <görev> --criteria …` listeyi değiştirir. `plan show` tablosunda ÖLÇÜT sütunu görünür. Projede `docs/spec/requirements.md` varsa (satır başında `G-2.3:`, `- G-2.3:`, `**G-2.3**:` biçimleri okunur) tablonun altına üç satır eklenir: `kapsanmayan ölçüt` (hiçbir göreve bağlanmamış), `bilinmeyen ölçüt` (görevde var, spec'te yok) ve `ölçüt kanıtlanan n/N` (yalnızca "bitti" görevlerin ölçütleri). Spec'te olmayan bir kimlik girilirse uyarı verilir ama kaydedilir; spec dosyası yoksa kapsama satırları çıkmaz. `plan show --json` çıktısında `coverage` alanı vardır (spec yoksa `null`).
 
 ## Kimlik durumları
 `aktif`, `bağlı değil`, `anahtar süresi dolmuş`, `geçersiz anahtar`, `bakiye/kredi yok`, `abonelik/lisans yok`, `giriş gerekli`, `model desteklenmiyor`, `zaman aşımı`, `kurulu değil`.

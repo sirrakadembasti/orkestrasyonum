@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { addTask, initPlan, planPath, readPlan, readyTasks, setTask, updatePlan } from '../src/plan.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan, readyTasks, setTask, specCriteria, updatePlan } from '../src/plan.mjs';
 
 const project = () => mkdtempSync(join(tmpdir(), 'orkestra-plan-'));
 
@@ -76,4 +77,56 @@ test('plan: paralel güncellemeler kilitle sıraya girer, hiçbiri kaybolmaz', a
   assert.equal(plan.tasks.length, 40);
   assert.deepEqual(plan.tasks.map((t) => t.id).sort(), Array.from({ length: 40 }, (_, i) => `t${i + 1}`).sort());
   assert.ok(!existsSync(planPath(dir) + '.lock'), 'kilit dosyası kalmamalı');
+});
+
+// Plan ↔ spec bağı: görevler karşıladıkları kabul ölçütlerinin kimliklerini yapısal olarak tutar.
+test('ölçüt: kimlikler kırpılır, tekrarlar atılır, biçimi bozuk olan reddedilir (P-1)', () => {
+  assert.deepEqual(parseCriteria('G-1.1, G-1.2 ,G-1.1'), ['G-1.1', 'G-1.2']);
+  assert.deepEqual(parseCriteria(''), []);
+  assert.throws(() => parseCriteria('G-1.1,xyz'), /geçersiz ölçüt kimliği: xyz/);
+  assert.throws(() => parseCriteria('G1.1'), /geçersiz ölçüt kimliği/);
+});
+
+test('ölçüt: görev eklenirken ve set ile yazılır; set verilmezse değişmez, eski planlar boş sayılır (P-1, P-2, P-6)', () => {
+  const dir = project();
+  initPlan(dir, 'hedef');
+  const t1 = updatePlan(dir, (p) => addTask(p, { title: 'Kayıt', criteria: ['G-1.1', 'G-1.2'] }));
+  assert.deepEqual(t1.criteria, ['G-1.1', 'G-1.2']);
+  const t2 = updatePlan(dir, (p) => addTask(p, { title: 'Giriş' }));
+  assert.deepEqual(t2.criteria, []);
+  updatePlan(dir, (p) => setTask(p, 't1', { note: 'not' }));
+  assert.deepEqual(readPlan(dir).tasks[0].criteria, ['G-1.1', 'G-1.2'], 'criteria verilmezse değişmez');
+  updatePlan(dir, (p) => setTask(p, 't1', { criteria: ['G-2.1'] }));
+  assert.deepEqual(readPlan(dir).tasks[0].criteria, ['G-2.1'], 'verilen liste öncekini değiştirir');
+  // criteria alanı olmayan eski plan hatasız okunur ve ölçütsüz sayılır.
+  const old = { goal: 'x', tasks: [{ id: 't1', title: 'eski', status: 'done', depends: [], notes: [], runs: [] }] };
+  assert.deepEqual(criteriaCoverage(old, ['G-1.1']).uncovered, ['G-1.1']);
+});
+
+test('ölçüt: requirements.md satırlarından kimlikler okunur; dosya yoksa null (P-4, P-5)', () => {
+  const dir = project();
+  assert.equal(specCriteria(dir), null);
+  mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
+  writeFileSync(join(dir, 'docs', 'spec', 'requirements.md'), [
+    '# Gereksinim', '## G-1 Kayıt (başlık kimlik sayılmaz)',
+    'G-1.1: Kullanıcı kayıt olabilir', '- G-1.2: Kısa şifre reddedilir', '**G-2.1**: Not eklenir', '* **G-2.2:** Not silinir',
+    'Metin içinde G-9.9: geçen kimlik sayılmaz', 'G-1.1: tekrar eden satır',
+  ].join('\n'));
+  assert.deepEqual(specCriteria(dir), ['G-1.1', 'G-1.2', 'G-2.1', 'G-2.2']);
+});
+
+test('ölçüt: kapsanmayan, bilinmeyen ve kanıtlanan ölçütler hesaplanır (P-4)', () => {
+  const dir = project();
+  initPlan(dir, 'hedef');
+  updatePlan(dir, (p) => {
+    addTask(p, { title: 'a', criteria: ['G-1.1', 'G-1.2'] });
+    addTask(p, { title: 'b', criteria: ['G-2.1', 'G-9.9'] });
+    setTask(p, 't1', { status: 'done' });
+    setTask(p, 't2', { status: 'review' });
+  });
+  const cov = criteriaCoverage(readPlan(dir), ['G-1.1', 'G-1.2', 'G-2.1', 'G-2.2']);
+  assert.deepEqual(cov.uncovered, ['G-2.2']);
+  assert.deepEqual(cov.unknown, ['G-9.9']);
+  assert.deepEqual(cov.proven, ['G-1.1', 'G-1.2']);
+  assert.equal(cov.total, 4);
 });
