@@ -15,6 +15,8 @@ import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths } from '../src/worktree.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
+import { readBrain, startAuto, waitingText } from '../src/auto.mjs';
+import { resolveCommand } from '../src/resolve.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
 const BOOLEAN_FLAGS = new Set(['write', 'worktree', 'stream', 'json', 'probe', 'yes']);
@@ -314,6 +316,39 @@ async function main() {
     return;
   }
 
+  if (command === 'auto') {
+    const [sub, ...args] = rest;
+    const dir = resolveProjectDir(typeof flags.dir === 'string' ? flags.dir : undefined);
+    if (sub === 'start') {
+      // Beyin, kurulu ve açık bir işçi CLI'ı olmalı; hiçbir şey yazılmadan önce doğrulanır.
+      if (typeof flags.brain !== 'string') throw new Error('--brain ile beyin işçisini ver (örn. --brain claude)');
+      const worker = context.workers[flags.brain];
+      if (!worker) throw new Error(`Bilinmeyen işçi: ${flags.brain}. Liste için: orkestra status`);
+      if (context.disabled.has(worker.id)) throw new Error(`${worker.id} pasif (orkestra.config.json → "disabled"); beyin olarak kullanılamaz`);
+      if (!resolveCommand(worker.cli)) throw new Error(`${worker.id} kurulu değil (${worker.cli} bulunamadı); beyin olarak kullanılamaz`);
+      const state = startAuto(dir, {
+        goal: args.join(' '), worker: worker.id,
+        need: typeof flags.need === 'string' ? flags.need : 'derin',
+        maxSteps: flags['max-steps'] === undefined ? 40 : Number(flags['max-steps']),
+      });
+      console.log(`auto başlatıldı: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need}) · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
+    if (sub === 'status') {
+      const state = readBrain(dir);
+      if (flags.json) { console.log(JSON.stringify(state, null, 2)); return; }
+      console.log(`hedef: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need})\naşama: ${state.stage}\nadım: ${state.steps}/${state.maxSteps}\ndurum: ${waitingText(state.waiting)}`);
+      const approved = Object.keys(state.approvals);
+      if (approved.length) console.log(`onaylanan: ${approved.join(', ')}`);
+      if (state.log.length) {
+        console.log('son kararlar:');
+        for (const e of state.log.slice(-5)) console.log(`  - [${e.stage}] ${e.summary}`);
+      }
+      return;
+    }
+    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | status)`);
+  }
+
   if (command === 'branches') {
     const dir = resolveProjectDir(typeof flags.dir === 'string' ? flags.dir : undefined);
     if (rest[0] === 'clean') {
@@ -366,6 +401,8 @@ async function main() {
   orkestra watch <kimlik> [--lines n] [--json] # bir çalışmanın durumu ve günlüğün son satırları
   orkestra branches [--dir proje] [--json]    # işçi dalları: birleşmiş / birleşmemiş / kullanımda
   orkestra branches clean --dir proje [--yes] # birleşmiş işçi dallarını siler (--yes olmadan yalnızca listeler)
+  orkestra auto start --dir proje --brain işçi [--need hizli|normal|derin] [--max-steps n] -- <hedef>   # kendi yönettiği beyin (Faz 1 geliştiriliyor)
+  orkestra auto status --dir proje [--json]   # aşama, bekleme nedeni, adım sayısı, son kararlar
 Varsayılan: ihtiyaç=${DEFAULT_NEED}, efor=${DEFAULT_EFFORT} (normal)`);
 }
 

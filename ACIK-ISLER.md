@@ -10,7 +10,7 @@ Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 - Gerçek kullanımla doğrulandı: `F:\projeler\not-uygulamasi` (v2, 10 görev, 46 kabul ölçütü, kabul edildi). Pilot depo `F:\projeler\orkestra-pilot` artık yok.
 
 ## Kullanıcının sonraya bıraktıkları
-1. **B seçeneği — orkestranın kendi yönettiği beyin:** Şu an beyin, SKILL.md'yi okuyan sohbet ajanıdır. B seçeneği, planlama/dağıtma/doğrulama döngüsünü orkestranın kendisinin yürütmesi. Henüz tasarlanmadı; spec driven başlanmalı (gereksinim görüşmesi).
+1. **B seçeneği — orkestranın kendi yönettiği beyin (`auto`):** Şu an beyin, SKILL.md'yi okuyan sohbet ajanıdır. B seçeneği, planlama/dağıtma/doğrulama döngüsünü orkestranın kendisinin yürütmesi. Spec: `docs/spec/auto-beyin/` (gereksinim onaylı, iki faz; Faz 1 tasarımı onaylı, görevler onay bekliyor). Faz 1 = spec aşamaları, Faz 2 = uygulama/doğrulama.
 2. **Plugin'e dönüştürme:** İşçi kaydı, kimlik/durum kontrolü, model katmanları ve eforla birlikte bir Claude Code eklentisi seçeneği konuşulmuştu; kullanıcı şimdilik SKILL.md'yi açık yolla çağırmayı tercih ediyor (hiçbir skills klasörüne kurulmaz).
 3. **Kimlikler (kullanıcının işi, anahtarlara dokunma):** OpenCode Go anahtarı; `kimi` girişi (`orkestra.config.json`'da pasif). opencode-go'ya dokunulmaması istendi.
 
