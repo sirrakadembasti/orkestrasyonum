@@ -121,6 +121,16 @@ Her işçi kendi dalında (`orkestra/<işçi>-<zaman>`) ve ayrı bir kopyada ça
 git -C "D:/kodlar/uygulamam" merge --no-ff orkestra/codex-20261118-101500-a1b2
 ```
 
+Birleştirilen dallar birikir; `branches` onları listeler, `branches clean` siler:
+
+```bash
+node bin/orkestra.mjs branches --dir "D:/kodlar/uygulamam"          # işçi dalları, durumu ve bağlı plan görevi
+node bin/orkestra.mjs branches clean --dir "D:/kodlar/uygulamam"    # kuru çalıştırma: silinecekleri listeler
+node bin/orkestra.mjs branches clean --dir "D:/kodlar/uygulamam" --yes   # birleşmiş dalları siler
+```
+
+Yalnızca `orkestra/<işçi>-<zaman>` dalları işlenir. Durum **birleşmiş** (ucu geçerli dalda), **birleşmemiş** ya da **kullanımda** (bir kopyada checkout edilmiş, işçi çalışıyor olabilir) olur; yalnızca birleşmiş dallar ve yalnızca `--yes` ile silinir. Silme `git branch -d` iledir (`-D` yok); `orkestra-hedef/*` ve kullanıcının dallarına dokunulmaz. Squash ile birleştirilen dallar git'e göre birleşmemiştir, silinmez. Planda görevin `branch` alanı dal silinse de korunur.
+
 Worktree işçisine aynı oturumda düzeltme vermek için `--continue` ile `--worktree` birlikte kullanılır:
 
 ```bash

@@ -29,6 +29,8 @@ $O run <işçi> --dir "<proje yolu>" [--write [--worktree]] [--need hizli|normal
 $O run <işçi> --continue <çalışma kimliği> -- "<devam prompt'u>"   # aynı oturumda, aynı klasörde devam
 $O runs                      # son çalışmalar: durum, başlayalı, son çıktıdan beri
 $O watch <kimlik>            # bir çalışmanın durumu ve günlüğün son satırları
+$O branches --dir "<proje>"             # işçi dalları: birleşmiş / birleşmemiş / kullanımda, bağlı görev
+$O branches clean --dir "<proje>" [--yes]   # birleşmiş işçi dallarını siler; --yes olmadan yalnızca listeler
 $O profile                   # işçi profili: durum, yazabilir mi, oturum, maliyet, geçmiş başarı (ücretsiz)
 $O plan init --dir "<proje>" -- "<hedef>"
 $O plan add  --dir "<proje>" [--worker w] [--depends t1,t2] [--criteria G-1.1,G-1.2] [--note "…"] -- "<görev>"
@@ -109,6 +111,7 @@ Birden fazla işçi aynı projede **aynı anda** dosya yazacaksa her birine `--w
 1. Her işçi projenin son commit'inden açılan kendi dalında (`orkestra/<işçi>-<zaman>`) ve ayrı bir kopyada çalışır. Ana klasöre dokunulmaz.
 2. Bitince işçinin değişiklikleri o dala commit edilir ve kopya silinir. Çıktıda dal adı, commit ve değişen dosyalar yazar. Değişiklik yoksa dal da silinir.
 3. Dalları **otomatik birleştirme**. Her dalın farkını incele (`git diff <taban>..<dal>`), kullanıcıya hangisini almak istediğini sor ya da görev gereği açıksa sırayla birleştir: `git -C "<proje>" merge --no-ff <dal>`. Çakışma çıkarsa çözümü kullanıcıya göster.
+   - **Temizlik:** Birleştirilen dallar birikir. İş bitince `branches clean --dir P` ile (silmeden) listele, silinecek dalları kullanıcıya göster ve **onayını al**; ancak onaydan sonra `--yes` ile çalıştır. Yalnızca çalışma dalına birleşmiş dallar silinir; birleşmemiş ve çalışan işçinin (kullanımda) dalları, `orkestra-hedef/*` ve kullanıcının kendi dalları silinmez. Squash ile birleştirdiysen git dalı birleşmemiş görür; onları kendin değerlendir.
 4. Ana klasörde commit edilmemiş değişiklik varsa çıktı uyarır: işçinin kopyası bunları içermez. Gerekirse önce kullanıcıdan commit etmesini iste.
 5. Aynı CLI'dan iki işçi aynı anda çalıştırma kuralı burada da geçerli (ör. iki `opencode` işçisi). Farklı CLI'lar paralel çalışabilir.
 

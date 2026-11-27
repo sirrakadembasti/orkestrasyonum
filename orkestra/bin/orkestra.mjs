@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // orkestra status [--probe] [--only a,b] [--json]
 // orkestra models <işçi>
+// orkestra branches [clean [--yes]] [--dir proje]
 // orkestra run <işçi> [--dir proje-yolu [--write [--worktree]]] [--continue çalışma-kimliği] [--model m] [--effort e] [--need hizli|normal|derin] [--timeout sn] [--json] -- <prompt>
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve as resolvePath } from 'node:path';
@@ -13,9 +14,10 @@ import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { createWorktree, finalizeWorktree, reopenWorktree } from '../src/worktree.mjs';
+import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
-const BOOLEAN_FLAGS = new Set(['write', 'worktree', 'stream', 'json', 'probe']);
+const BOOLEAN_FLAGS = new Set(['write', 'worktree', 'stream', 'json', 'probe', 'yes']);
 
 function parseArgs(argv) {
   const flags = {};
@@ -292,6 +294,34 @@ async function main() {
     return;
   }
 
+  if (command === 'branches') {
+    const dir = resolveProjectDir(typeof flags.dir === 'string' ? flags.dir : undefined);
+    if (rest[0] === 'clean') {
+      // Varsayılan kuru çalıştırma: yalnızca birleşmiş dallar silinir ve yalnızca --yes ile.
+      const r = cleanBranches(dir, { yes: flags.yes === true });
+      if (flags.json) { console.log(JSON.stringify(r, null, 2)); return; }
+      if (!r.candidates.length) console.log('silinecek birleşmiş dal yok');
+      else if (flags.yes === true) {
+        if (r.deleted.length) console.log(`silindi: ${r.deleted.join(', ')}`);
+        for (const s of r.skipped) console.log(`atlandı: ${s.name} (${s.reason})`);
+      } else {
+        console.log(`silinecek birleşmiş dallar: ${r.candidates.join(', ')}`);
+        console.log(`silmek için: orkestra branches clean --dir "${dir}" --yes`);
+      }
+      for (const k of r.kept) console.log(`kalır: ${k.name} (${BRANCH_STATE_TEXT[k.state]})`);
+      return;
+    }
+    if (rest[0] !== undefined) throw new Error(`Bilinmeyen branches komutu: ${rest[0]} (clean)`);
+    const { current, rows } = listBranches(dir);
+    if (flags.json) { console.log(JSON.stringify({ current, branches: rows }, null, 2)); return; }
+    if (!rows.length) { console.log('işçi dalı yok'); return; }
+    console.log(`geçerli dal: ${current ?? '(dal yok)'}`);
+    printTable(['DAL', 'DURUM', 'ÖNDE', 'GÖREV', 'SON COMMIT'], rows.map((r) => [
+      r.name, BRANCH_STATE_TEXT[r.state], String(r.ahead), r.task ?? '—', r.date,
+    ]));
+    return;
+  }
+
   if (command === 'watch') {
     const r = readRun(rest[0] ?? '', { lines: flags.lines ? Number(flags.lines) : 20 });
     if (flags.json) { console.log(JSON.stringify(r, null, 2)); return; }
@@ -314,6 +344,8 @@ async function main() {
   orkestra run <işçi> [--dir proje-yolu [--write [--worktree]]] [--continue çalışma-kimliği] [--model m] [--effort ${EFFORTS.join('|')}] [--need ${Object.keys(NEEDS).join('|')}] [--timeout sn] [--stream] [--json] -- <prompt>
   orkestra runs [--limit n] [--json]          # son çalışmalar: durum, süre, son çıktıdan beri
   orkestra watch <kimlik> [--lines n] [--json] # bir çalışmanın durumu ve günlüğün son satırları
+  orkestra branches [--dir proje] [--json]    # işçi dalları: birleşmiş / birleşmemiş / kullanımda
+  orkestra branches clean --dir proje [--yes] # birleşmiş işçi dallarını siler (--yes olmadan yalnızca listeler)
 Varsayılan: ihtiyaç=${DEFAULT_NEED}, efor=${DEFAULT_EFFORT} (normal)`);
 }
 
