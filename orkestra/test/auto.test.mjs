@@ -24,7 +24,9 @@ test('auto start: brain.json yazılır, plan yoksa açılır (O-1)', () => {
   assert.equal(state.stage, 'requirements');
   assert.equal(state.waiting, null);
   assert.deepEqual(state.approvals, {});
-  assert.deepEqual(state.pending, { revise: null, answer: null });
+  assert.deepEqual(state.pending, { revise: null });
+  assert.deepEqual(state.qa, [], 'soru-cevap geçmişi boş başlar');
+  assert.deepEqual(state.specs, {}, 'auto henüz hiçbir spec yazmadı');
   assert.equal(state.steps, 0);
   assert.equal(state.maxSteps, 40);
   assert.deepEqual(state.log, []);

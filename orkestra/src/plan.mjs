@@ -98,8 +98,13 @@ export function specCriteria(dir) {
 export function specCriterionTexts(dir) {
   const file = join(dir, 'docs', 'spec', 'requirements.md');
   if (!existsSync(file)) return null;
+  return parseSpecCriteria(readFileSync(file, 'utf8'));
+}
+
+// requirements.md metninden ölçütleri çıkarır: { 'G-1.1': 'metin' }.
+export function parseSpecCriteria(text) {
   const texts = {};
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+  for (const line of String(text).split(/\r?\n/)) {
     const m = line.match(/^\s*(?:[-*+]\s+)?(?:\*\*)?([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)+)(?:\*\*)?:(?:\*\*)?(.*)$/);
     if (m && !(m[1] in texts)) texts[m[1]] = m[2].replace(/\*\*/g, '').trim();
   }

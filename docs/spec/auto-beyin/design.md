@@ -13,11 +13,14 @@ Durum: **onaylandı** (2026-11-27, kullanıcı). Gereksinimler: [requirements.md
 { "version": 1, "goal": "...", "brain": { "worker": "claude", "need": "derin" },
   "stage": "requirements", "waiting": null,
   "approvals": { "requirements": { "at": "...", "note": null } },
-  "pending": { "revise": null, "answer": null },
+  "pending": { "revise": null },
+  "qa": [ { "q": "Kim kullanacak?", "a": "Öğrenciler" } ],
+  "specs": { "requirements": { "at": "..." } },
   "steps": 0, "maxSteps": 40,
   "log": [ { "at": "...", "stage": "...", "run": "<çalışma kimliği>", "summary": "...", "actions": ["write_spec"] } ] }
 ```
 `waiting`: `null` | `{type:"approval", stage}` | `{type:"answer", question}` | `{type:"error", message}`.
+`qa`: beynin soruları ve kullanıcının cevapları (`auto answer` son cevapsız soruya yazar; her sonraki prompt'a girer). `specs`: auto'nun yazdığı belgeler; bir spec dosyası zaten varsa ve `specs`'te yoksa kullanıcıya ait sayılır, ezilmez ve `auto run` hata ile durur. (T2'de eklendi; ilk tasarımdaki `pending.answer` yerine `qa` kullanılır.)
 Yazma atomik (geçici dosya + yeniden adlandırma). Beyin işçisinin varsayılan ihtiyacı `derin`; `auto start --need` ile değişir.
 
 ## Bir adım

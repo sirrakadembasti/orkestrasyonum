@@ -15,7 +15,7 @@ import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths } from '../src/worktree.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
-import { readBrain, startAuto, waitingText } from '../src/auto.mjs';
+import { answerAuto, readBrain, runAuto, startAuto, waitingText } from '../src/auto.mjs';
 import { resolveCommand } from '../src/resolve.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
@@ -334,6 +334,31 @@ async function main() {
       console.log(`auto başlatıldı: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need}) · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
       return;
     }
+    if (sub === 'run') {
+      const brain = readBrain(dir).brain;
+      const worker = context.workers[brain.worker];
+      if (!worker) throw new Error(`Bilinmeyen beyin işçisi: ${brain.worker}`);
+      if (context.disabled.has(worker.id)) throw new Error(`${worker.id} pasif (orkestra.config.json → "disabled"); beyin olarak kullanılamaz`);
+      // Beyin her adımda salt okunur çağrılır ve çalışması `runs`'a düşer; spec yazmak uzun sürebildiği için varsayılan 10 dk.
+      const timeoutMs = (flags.timeout ? Number(flags.timeout) : 600) * 1000;
+      const call = async ({ prompt }) => {
+        const chosen = selectModelAndEffort(worker, { need: brain.need });
+        const log = createRun({ worker: worker.id, ...chosen, dir, access: 'okuma', prompt });
+        console.error(`[auto] beyin çağrılıyor: ${worker.id} (${brain.need}) · kimlik: ${log.id}`);
+        const result = await runWorker(worker, { prompt, cwd: dir, write: false, need: brain.need, timeoutMs, onOutput: (chunk) => log.append(chunk) });
+        log.finish(result);
+        return { status: result.status, output: result.output, runId: log.id };
+      };
+      const state = await runAuto(dir, { call, onStep: (e) => console.error(`[auto] adım ${e.step} (${e.stage}): ${e.summary}`) });
+      console.log(waitingText(state.waiting));
+      process.exitCode = state.waiting?.type === 'error' ? 1 : 0;
+      return;
+    }
+    if (sub === 'answer') {
+      answerAuto(dir, args.join(' '));
+      console.log(`cevap kaydedildi; sürdürmek için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
     if (sub === 'status') {
       const state = readBrain(dir);
       if (flags.json) { console.log(JSON.stringify(state, null, 2)); return; }
@@ -346,7 +371,7 @@ async function main() {
       }
       return;
     }
-    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | status)`);
+    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | answer | status)`);
   }
 
   if (command === 'branches') {
@@ -402,6 +427,8 @@ async function main() {
   orkestra branches [--dir proje] [--json]    # işçi dalları: birleşmiş / birleşmemiş / kullanımda
   orkestra branches clean --dir proje [--yes] # birleşmiş işçi dallarını siler (--yes olmadan yalnızca listeler)
   orkestra auto start --dir proje --brain işçi [--need hizli|normal|derin] [--max-steps n] -- <hedef>   # kendi yönettiği beyin (Faz 1 geliştiriliyor)
+  orkestra auto run --dir proje [--timeout sn]    # beyni aşama bekleyene (onay, cevap, hata) kadar çalıştırır
+  orkestra auto answer --dir proje -- <cevap>     # beynin sorusunu cevaplar
   orkestra auto status --dir proje [--json]   # aşama, bekleme nedeni, adım sayısı, son kararlar
 Varsayılan: ihtiyaç=${DEFAULT_NEED}, efor=${DEFAULT_EFFORT} (normal)`);
 }

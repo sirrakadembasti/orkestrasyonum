@@ -1,6 +1,6 @@
 # `auto` — Faz 1 görevleri
 
-Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam** (testler 103/103, gerçek komutla denendi), T2–T5 sırada. Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
+Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (testler 119/119; gerçek `claude` beyniyle soru–cevap ve `requirements.md` yazımı denendi), T3–T5 sırada. Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
 
 | Görev | Kapsam | Gereksinim |
 |---|---|---|

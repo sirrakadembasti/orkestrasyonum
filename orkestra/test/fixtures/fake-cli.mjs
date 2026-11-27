@@ -42,6 +42,14 @@ if (mode === 'echo') {
   const cwd = process.cwd();
   const fwd = cwd.replace(/\\/g, '/');
   console.log([`Oluşturdum: [yeni.txt](${fwd}/yeni.txt)`, `iz: file:///${fwd}/yeni.txt:3:4`, `düz: ${cwd}\\yeni.txt`, 'başka: C:/baska/yer/a.js'].join('\n'));
+} else if (mode === 'brain') {
+  // auto beyni: FAKE_BRAIN_SCRIPT dosyasındaki (JSON dizi) cevapları her çağrıda sırayla verir.
+  const { existsSync, readFileSync, writeFileSync } = await import('node:fs');
+  const script = process.env.FAKE_BRAIN_SCRIPT;
+  const counter = `${script}.n`;
+  const n = existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0;
+  writeFileSync(counter, String(n + 1));
+  console.log(JSON.parse(readFileSync(script, 'utf8'))[n] ?? 'betik bitti');
 } else if (mode === 'write-fail') {
   // Dosyayı yazıp sonra bağlantı hatasıyla düşen işçi (iş yarım ya da tamam olabilir).
   const { writeFileSync } = await import('node:fs');
