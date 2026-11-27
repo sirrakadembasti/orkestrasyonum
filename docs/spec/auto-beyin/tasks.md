@@ -1,6 +1,8 @@
 # `auto` — Faz 1 görevleri
 
-Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (testler 119/119; gerçek `claude` beyniyle soru–cevap ve `requirements.md` yazımı denendi), T3–T5 sırada. Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
+Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (gerçek `claude` beyniyle soru–cevap ve `requirements.md` yazımı denendi), **T3 tamam** (testler 128/128; gerçek `claude` ile design aşaması ve `revise` denendi), T4–T5 sırada.
+
+**Gerçek denemeden bulgu (T5'te değerlendirilecek):** Beyin uzun bir markdown belgeyi JSON dizesi içinde verince ilk cevap geçersiz JSON çıktı ("Unterminated string"); tek düzeltme adımı sorunu çözdü. Kırılganlığı azaltmak için `write_spec` içeriğini JSON dizesi yerine ayrı bir ` ```markdown ` bloğundan almak düşünülebilir. Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
 
 | Görev | Kapsam | Gereksinim |
 |---|---|---|

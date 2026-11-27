@@ -12,7 +12,9 @@ import { initPlan, parseSpecCriteria, planPath } from './plan.mjs';
 export const STAGES = ['requirements', 'design', 'tasks', 'execute', 'accept'];
 
 // Aşamada beynin verebileceği eylemler. Listede olmayan aşama henüz desteklenmiyor demektir.
-const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'] };
+const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'], design: ['write_spec', 'ask_user'] };
+// Onaylanınca geçilen sonraki aşama. Onaylı aşamaya geri dönülmez.
+const NEXT_STAGE = { requirements: 'design', design: 'tasks', tasks: 'execute' };
 
 export const brainPath = (dir) => join(dir, '.orkestra', 'brain.json');
 const lockPath = (dir) => join(dir, '.orkestra', 'brain.lock');
@@ -100,6 +102,45 @@ export function answerAuto(dir, text) {
     if (!String(text ?? '').trim()) throw new Error('cevap boş. Kullanım: orkestra auto answer --dir <proje> -- "<cevap>"');
     const open = state.qa.findLast((e) => e.a === null);
     open.a = String(text).trim();
+    state.waiting = null;
+    return state;
+  });
+}
+
+// Onay komutları, bir auto run sürerken durumu değiştirmesin.
+function assertNoRun(dir) {
+  const lock = lockPath(dir);
+  if (!existsSync(lock)) return;
+  const pid = Number.parseInt(readFileSync(lock, 'utf8'), 10);
+  if (Number.isInteger(pid) && alive(pid)) throw new Error(`auto run çalışıyor (süreç ${pid}); bitmesini bekle`);
+}
+
+// approve/revise yalnızca "onay bekliyor" durumundaki aşama için geçerlidir.
+function assertAwaitingApproval(state, stage) {
+  if (!STAGES.includes(stage)) throw new Error(`bilinmeyen aşama: ${stage} (${STAGES.join(' | ')})`);
+  if (state.waiting?.type !== 'approval') throw new Error('onay beklenmiyor (auto status ile durumu gör)');
+  if (state.waiting.stage !== stage) throw new Error(`${state.waiting.stage} için onay bekleniyor (${stage} değil)`);
+}
+
+// Kullanıcı aşama belgesini onaylar: kaydedilir ve sonraki aşamaya geçilir.
+export function approveAuto(dir, stage, { note = null } = {}) {
+  assertNoRun(dir);
+  return updateBrain(dir, (state) => {
+    assertAwaitingApproval(state, stage);
+    state.approvals[stage] = { at: new Date().toISOString(), note: note?.trim() || null };
+    state.stage = NEXT_STAGE[stage];
+    state.waiting = null;
+    return state;
+  });
+}
+
+// Kullanıcı belgeyi beğenmez: notu beyne verilir, aynı aşama yeniden yazılır (onay sayılmaz).
+export function reviseAuto(dir, stage, note) {
+  assertNoRun(dir);
+  return updateBrain(dir, (state) => {
+    assertAwaitingApproval(state, stage);
+    if (!String(note ?? '').trim()) throw new Error('düzeltme notu boş. Kullanım: orkestra auto revise <aşama> --dir <proje> -- "<not>"');
+    state.pending.revise = String(note).trim();
     state.waiting = null;
     return state;
   });

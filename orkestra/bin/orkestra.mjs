@@ -15,7 +15,7 @@ import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths } from '../src/worktree.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
-import { answerAuto, readBrain, runAuto, startAuto, waitingText } from '../src/auto.mjs';
+import { answerAuto, approveAuto, readBrain, reviseAuto, runAuto, startAuto, waitingText } from '../src/auto.mjs';
 import { resolveCommand } from '../src/resolve.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
@@ -354,6 +354,18 @@ async function main() {
       process.exitCode = state.waiting?.type === 'error' ? 1 : 0;
       return;
     }
+    if (sub === 'approve') {
+      if (!args[0]) throw new Error('aşama ver. Kullanım: orkestra auto approve <aşama> --dir <proje> [--note "<not>"]');
+      const state = approveAuto(dir, args[0], { note: typeof flags.note === 'string' ? flags.note : null });
+      console.log(`${args[0]} onaylandı · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
+    if (sub === 'revise') {
+      if (!args[0]) throw new Error('aşama ver. Kullanım: orkestra auto revise <aşama> --dir <proje> -- "<not>"');
+      const state = reviseAuto(dir, args[0], args.slice(1).join(' '));
+      console.log(`${args[0]} için düzeltme notu kaydedildi · aşama: ${state.stage}\nyeniden yazdırmak için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
     if (sub === 'answer') {
       answerAuto(dir, args.join(' '));
       console.log(`cevap kaydedildi; sürdürmek için: orkestra auto run --dir "${dir}"`);
@@ -371,7 +383,7 @@ async function main() {
       }
       return;
     }
-    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | answer | status)`);
+    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | approve | revise | answer | status)`);
   }
 
   if (command === 'branches') {
@@ -428,6 +440,8 @@ async function main() {
   orkestra branches clean --dir proje [--yes] # birleşmiş işçi dallarını siler (--yes olmadan yalnızca listeler)
   orkestra auto start --dir proje --brain işçi [--need hizli|normal|derin] [--max-steps n] -- <hedef>   # kendi yönettiği beyin (Faz 1 geliştiriliyor)
   orkestra auto run --dir proje [--timeout sn]    # beyni aşama bekleyene (onay, cevap, hata) kadar çalıştırır
+  orkestra auto approve <aşama> --dir proje [--note n]   # bekleyen aşama belgesini onaylar, sonrakine geçer
+  orkestra auto revise <aşama> --dir proje -- <not>      # belgeyi notla yeniden yazdırır
   orkestra auto answer --dir proje -- <cevap>     # beynin sorusunu cevaplar
   orkestra auto status --dir proje [--json]   # aşama, bekleme nedeni, adım sayısı, son kararlar
 Varsayılan: ihtiyaç=${DEFAULT_NEED}, efor=${DEFAULT_EFFORT} (normal)`);
