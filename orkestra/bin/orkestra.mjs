@@ -13,7 +13,7 @@ import { addTask, criteriaCoverage, initPlan, parseCriteria, planPath, readPlan,
 import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
-import { createWorktree, finalizeWorktree, reopenWorktree } from '../src/worktree.mjs';
+import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths } from '../src/worktree.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
@@ -148,6 +148,7 @@ async function main() {
     markTask({ status: 'doing', worker: worker.id, run: log.id });
     const stream = flags.stream === true && !flags.json;
     let result;
+    let pathsRewritten = false;
     try {
       result = await runWorker(worker, {
         prompt,
@@ -169,6 +170,10 @@ async function main() {
       result.dir = projectDir;
       // name: dal silinse de adı kalır; --continue --worktree aynı adla yeniden açar.
       result.worktree = { ...fin, name: wt.branch, base: wt.base, uncommittedInMain: wt.dirty };
+      // Kopya silindi: raporda geçen kopya yolları proje klasörüne çevrilir (günlük ham kalır).
+      const rewritten = rewriteWorktreePaths(result.output, wt.path, projectDir);
+      result.output = rewritten.text;
+      pathsRewritten = rewritten.changed;
     }
     result.runId = log.id;
     log.finish(result);
@@ -189,6 +194,7 @@ async function main() {
           ? `[worktree] dal: ${w.branch} · commit: ${w.commit.slice(0, 7)} · dosyalar: ${w.files.join(', ')}\n[worktree] birleştirmek için: git -C "${projectDir}" merge --no-ff ${w.branch}`
           : w.branch ? `[worktree] işçi hiçbir dosyayı değiştirmedi; dal korundu: ${w.branch}` : '[worktree] işçi hiçbir dosyayı değiştirmedi; dal silindi');
         if (w.uncommittedInMain) console.error('[worktree] uyarı: ana klasördeki commit edilmemiş değişiklikler işçinin kopyasına dahil değildi');
+        if (pathsRewritten) console.error(`[worktree] rapordaki kopya yolları proje klasörüne çevrildi; ${w.branch ? `değişen dosyalar ${w.branch} dalı birleştirilene kadar orada bulunmaz` : 'işçi dosya değiştirmedi, dosyalar projede zaten var'}`);
       }
     }
     process.exitCode = result.status === 'ok' ? 0 : 1;

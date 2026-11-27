@@ -121,6 +121,8 @@ Her işçi kendi dalında (`orkestra/<işçi>-<zaman>`) ve ayrı bir kopyada ça
 git -C "D:/kodlar/uygulamam" merge --no-ff orkestra/codex-20261118-101500-a1b2
 ```
 
+İşçinin raporu geçici kopyanın dosya yollarını verebilir (markdown bağlantısı, `file:///` hata izi, düz yol). Kopya silindiği için orkestra yazdırılan çıktıda ve `--json`un `output` alanında bu yolları proje klasörüne çevirir ve stderr'e not düşer; dosyalar dal birleştirilene kadar projede bulunmaz, dalın içeriğine `git show <dal>:<dosya>` ile bakılır. Çalışma günlüğü (`~/.orkestra/runs/<kimlik>.log`) işçinin ham çıktısı olarak değişmez; `--stream` çıktısı da ham akar.
+
 Birleştirilen dallar birikir; `branches` onları listeler, `branches clean` siler:
 
 ```bash

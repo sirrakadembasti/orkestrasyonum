@@ -35,6 +35,13 @@ if (mode === 'echo') {
   const { writeFileSync } = await import('node:fs');
   writeFileSync(process.env.FAKE_FILE ?? 'isci.txt', process.env.FAKE_CONTENT ?? 'merhaba\n');
   console.log(`session id: 11111111-2222-4333-8444-555555555555\ncwd: ${process.cwd()}`);
+} else if (mode === 'write-paths') {
+  // Dosya yazar ve raporunda kopyanın yolunu üç biçimde verir: markdown bağlantısı, file URL, ters bölülü yol.
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync('yeni.txt', 'x\n');
+  const cwd = process.cwd();
+  const fwd = cwd.replace(/\\/g, '/');
+  console.log([`Oluşturdum: [yeni.txt](${fwd}/yeni.txt)`, `iz: file:///${fwd}/yeni.txt:3:4`, `düz: ${cwd}\\yeni.txt`, 'başka: C:/baska/yer/a.js'].join('\n'));
 } else if (mode === 'write-fail') {
   // Dosyayı yazıp sonra bağlantı hatasıyla düşen işçi (iş yarım ya da tamam olabilir).
   const { writeFileSync } = await import('node:fs');

@@ -44,6 +44,24 @@ const worktreePath = (repo, branch, root) => join(root, `${basename(repo)}-${bra
 // Ana klasördeki commit edilmemiş değişiklikler kopyaya taşınmaz; kullanıcıya bildirilir.
 const isDirty = (repo) => git(repo, ['status', '--porcelain']) !== '';
 
+// İşçinin raporu kopyanın yollarını verir (markdown bağlantısı, file:/// iz, ters bölülü yol); kopya silineceği için
+// bu yollar proje klasörüne çevrilir. Yalnızca kopya klasörünün ön eki değişir, kalan göreli yol aynen kalır.
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function rewriteWorktreePaths(text, from, to) {
+  const forward = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const target = forward(to);
+  // Ayraçlar / ya da \ olabilir; sürücü harfi büyük/küçük; file URL'de boşluk %20; adın devamı varsa (…-a1b23) eşleşmez.
+  const pattern = escapeRegex(forward(from)).replace(/\//g, '[\\\\/]').replace(/ /g, '(?: |%20)');
+  const re = new RegExp(`(file:///)?${pattern}(?![\\w.-])`, 'gi');
+  let changed = false;
+  const out = String(text).replace(re, (match, fileUrl) => {
+    changed = true;
+    if (fileUrl) return `file:///${target.replace(/ /g, '%20')}`;
+    return match.includes('\\') ? target.replace(/\//g, '\\') : target;
+  });
+  return { text: out, changed };
+}
+
 export function finalizeWorktree(wt, { message }) {
   git(wt.path, ['add', '-A']);
   const files = git(wt.path, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean);

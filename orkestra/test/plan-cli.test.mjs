@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -200,4 +200,26 @@ test('komut satırı: plan add/set --criteria ve plan show ölçüt kapsaması',
   const json = JSON.parse(cli('ok', 'plan', 'show', '--dir', dir, '--json').stdout);
   assert.deepEqual(json.plan.tasks[0].criteria, ['G-1.1', 'G-1.2']);
   assert.deepEqual(json.coverage, { uncovered: [], unknown: [], proven: ['G-1.1', 'G-1.2'], total: 3 });
+});
+
+// Worktree işçisinin raporundaki kopya yolları proje klasörüne çevrilir; günlük ham kalır (L-1, L-3, L-6).
+test('komut satırı: worktree raporundaki yollar proje klasörüne çevrilir, günlük değişmez', winOnly, () => {
+  const gitDir = dirname(spawnSync('where', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0]);
+  const { dir, cli } = setup({ extraPath: `;${gitDir}` });
+  const git = (...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'a\n');
+  git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ilk');
+  const r = cli('write-paths', 'run', 'codex', '--dir', dir, '--write', '--worktree', '--', 'x');
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /orkestra-worktrees/, 'silinen kopyanın yolu raporda kalmaz');
+  const fwd = dir.split(String.fromCharCode(92)).join('/');
+  assert.ok(r.stdout.toLowerCase().includes(`](${fwd}/yeni.txt)`.toLowerCase()), 'markdown bağlantısı proje klasörüne işaret eder');
+  assert.ok(r.stdout.toLowerCase().includes(`file:///${fwd}/yeni.txt:3:4`.toLowerCase()));
+  assert.ok(r.stdout.toLowerCase().includes(`${dir}${String.fromCharCode(92)}yeni.txt`.toLowerCase()));
+  assert.match(r.stdout, /başka: C:\/baska\/yer\/a\.js/, 'başka yollara dokunulmaz');
+  assert.match(r.stderr, /yolları proje klasörüne çevrildi.*orkestra\/codex-/s);
+  const log = readFileSync(r.stderr.match(/günlük: (.+)/)[1].trim(), 'utf8');
+  assert.match(log, /orkestra-worktrees/, 'günlük işçinin ham çıktısıdır');
 });

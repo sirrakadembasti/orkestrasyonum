@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runWorker } from '../src/runner.mjs';
 import { buildWorkers } from '../src/workers.mjs';
-import { createWorktree, finalizeWorktree, reopenWorktree } from '../src/worktree.mjs';
+import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths } from '../src/worktree.mjs';
 import { CATALOG, fakeResolve } from './helpers.mjs';
 
 const workers = buildWorkers({ catalog: CATALOG });
@@ -167,4 +167,38 @@ test('komut satırı: --worktree yalnızca --write ve --dir ile kabul edilir', (
   const noWrite = spawnSync(process.execPath, [BIN, 'run', 'codex', '--dir', repo, '--worktree', '--', 'x'], { encoding: 'utf8', env });
   assert.equal(noWrite.status, 2);
   assert.match(noWrite.stderr, /--worktree yalnızca --write ile/);
+});
+
+const BS = String.fromCharCode(92);
+// Raporlardaki worktree yolları: kopya silineceği için proje klasörüne çevrilir (L-1, L-2, L-4).
+test('yol çevirme: markdown, file URL ve ters bölülü yollar proje klasörüne çevrilir', () => {
+  const win = (p) => p.replace(/\//g, BS); // test dosyasında ters bölü kaçışlarından kaçınmak için
+  const from = win('C:/Users/ali/AppData/Local/Temp/orkestra-worktrees/proje-codex-20261128-101500-a1b2');
+  const to = win('D:/kodlar/proje');
+  const text = [
+    '[a.js](C:/Users/ali/AppData/Local/Temp/orkestra-worktrees/proje-codex-20261128-101500-a1b2/src/a.js)',
+    'at x (file:///C:/Users/ali/AppData/Local/Temp/orkestra-worktrees/proje-codex-20261128-101500-a1b2/test/t.mjs:67:10)',
+    win('C:/Users/ali/AppData/Local/Temp/orkestra-worktrees/proje-codex-20261128-101500-a1b2/b.txt'),
+    'küçük harf: c:/users/ali/appdata/local/temp/orkestra-worktrees/proje-codex-20261128-101500-a1b2/c.js',
+    'başka yol: C:/baska/yer/a.js',
+  ].join('\n');
+  const r = rewriteWorktreePaths(text, from, to);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.text.split('\n'), [
+    '[a.js](D:/kodlar/proje/src/a.js)',
+    'at x (file:///D:/kodlar/proje/test/t.mjs:67:10)',
+    win('D:/kodlar/proje/b.txt'),
+    'küçük harf: D:/kodlar/proje/c.js',
+    'başka yol: C:/baska/yer/a.js',
+  ]);
+});
+
+test('yol çevirme: boşluklu yol file URL\'de %20 olarak da tanınır; yol geçmiyorsa metin aynen kalır', () => {
+  const from = 'C:/Temp x/orkestra-worktrees/p-codex-20261128-101500-a1b2'.replace(/\//g, BS);
+  const r = rewriteWorktreePaths('file:///C:/Temp%20x/orkestra-worktrees/p-codex-20261128-101500-a1b2/a.js', from, 'D:/kod lar/p'.replace(/\//g, BS));
+  assert.equal(r.text, 'file:///D:/kod%20lar/p/a.js');
+  const same = rewriteWorktreePaths('yol yok', from, 'D:/p'.replace(/\//g, BS));
+  assert.deepEqual(same, { text: 'yol yok', changed: false });
+  // Benzer ama farklı bir kopya adı değişmez (…-a1b2 ile …-a1b23 karışmaz).
+  assert.equal(rewriteWorktreePaths('C:/Temp x/orkestra-worktrees/p-codex-20261128-101500-a1b23/a.js', from, 'D:/p'.replace(/\//g, BS)).changed, false);
 });
