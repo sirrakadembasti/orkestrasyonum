@@ -119,7 +119,7 @@ Tek bir işçi çalışacaksa `--worktree` gerekmez; `--write` doğrudan proje k
 |---|---|
 | Kod yazma, inceleme, ikinci görüş | `codex` |
 | Claude modelleri | `claude` |
-| Gemini ve Google modelleri | `agy` (**yalnızca okuma**: inceleme, analiz, plan; `--write` reddedilir; açılışı 50–170 sn, `--timeout 300`) |
+| Gemini ve Google modelleri | `agy` (**yalnızca okuma**: inceleme, analiz, plan; `--write` reddedilir; açılışı 50–170 sn, `--timeout 300`; orkestra salt okunur çağrının prompt'una "komut çalıştırma" notunu kendisi ekler) |
 | GitHub bağlamı | `copilot` (her çağrı AI kredisi harcar) |
 | Kimi (kendi CLI'ı) | `kimi` (efor bayrağı yok; faturalama CLI ayarına bağlı, API ise kredi harcar) |
 | Ücretsiz, basit işler | `opencode-free` (OpenCode Zen'in sınırlı ücretsiz modelleri) |

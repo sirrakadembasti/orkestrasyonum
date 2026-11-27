@@ -27,6 +27,18 @@ test('oturum: her CLI yeni oturumu ve devamı kendi bayrağıyla alır', () => {
   assert.equal(w.kimi.session, null, 'kimi oturum devamını desteklemiyor');
 });
 
+const AGY_UYARI = 'Yalnızca oku ve raporla; komut çalıştırma, dosya değiştirme.';
+test('agy: salt okunur çağrının promptuna komut çalıştırma uyarısı eklenir; tekrarlanmaz (D-1.1, D-1.3, D-1.4)', () => {
+  const read = { ...base, model: null, access: w.agy.access.read };
+  const promptOf = (args) => args[args.indexOf('-p') + 1];
+  const warned = 'incele\n\n' + AGY_UYARI;
+  assert.equal(promptOf(w.agy.args({ ...read, prompt: 'incele' })), warned);
+  assert.equal(promptOf(w.agy.args({ ...read, prompt: 'incele', session: { id: 'c', resume: true } })), warned, 'devamda da');
+  assert.equal(promptOf(w.agy.args({ ...read, prompt: warned })), warned, 'iki kez eklenmez');
+  assert.equal(promptOf(w.agy.args({ ...base, model: null, prompt: 'incele' })), 'incele', 'okuma modu değilse dokunulmaz');
+  assert.equal(promptOf(w.claude.args({ ...base, prompt: 'incele' })), 'incele', 'başka işçiler değişmez');
+});
+
 test('oturum: Codex okuma/yazma modu devamda da geçerli olsun diye -c sandbox_mode ile verilir', () => {
   assert.deepEqual(w.codex.access, { read: ['-c', 'sandbox_mode="read-only"'], write: ['-c', 'sandbox_mode="workspace-write"'] });
 });

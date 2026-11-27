@@ -13,6 +13,10 @@ const unlessMedium = (flag, effort) => (effort === 'medium' ? [] : [flag, effort
 // aksi halde kimlik parse() ile çıktıdan yakalanır. args({ session: { id, resume } }) yeni oturum ya da devam.
 // parse(ham çıktı) → { text, sessionId, denied }: kullanıcıya gidecek metin, yakalanan oturum, reddedilen izin.
 
+// agy, prompt'ta komut çalıştırma yasağı yoksa komut deneyip izin reddiyle boş dönüyor; salt okunur çağrıya bu not eklenir.
+const AGY_READ_ONLY_NOTE = 'Yalnızca oku ve raporla; komut çalıştırma, dosya değiştirme.';
+const withReadOnlyNote = (prompt) => (prompt.includes(AGY_READ_ONLY_NOTE) ? prompt : `${prompt}\n\n${AGY_READ_ONLY_NOTE}`);
+
 const plain = (raw) => ({ text: raw, sessionId: null, denied: false });
 
 // OpenCode --format json: her satır bir olay; metin "text" olaylarında, oturum her olayın sessionID alanında.
@@ -72,7 +76,7 @@ export const CLI_WORKERS = {
     parse: parseAgy,
     args: ({ prompt, model, effort, access = [], session }) => [
       ...access, ...(session?.resume ? ['--conversation', session.id] : []),
-      '-p', prompt, '--output-format', 'json', ...opt('--model', model), '--effort', effort,
+      '-p', access.includes('plan') ? withReadOnlyNote(prompt) : prompt, '--output-format', 'json', ...opt('--model', model), '--effort', effort,
     ],
   },
   kimi: {

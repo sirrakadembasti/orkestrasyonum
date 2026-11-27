@@ -121,6 +121,20 @@ test('sınıflandırma: başarılı cevapta anlatılan HTTP 401 işçiyi "geçer
   assert.equal(r.status, 'ok');
 });
 
+test('sınıflandırma: kısa başarılı cevapta yalnızca "401" geçmesi işçiyi "geçersiz anahtar" saymaz (D-2.1)', async () => {
+  const r = await runWorker(workers.codex, { prompt: 'p', env: envWith('short-401'), resolve: fakeResolve });
+  assert.equal(r.status, 'ok');
+});
+
+test('sınıflandırma: 0 çıkışta gerçek kimlik hataları kısa cevapta yine yakalanır (D-2.2, D-2.3)', async () => {
+  const loginFail = await runWorker(workers.codex, { prompt: 'p', env: envWith('short-login-fail'), resolve: fakeResolve });
+  assert.equal(loginFail.status, 'invalid_key');
+  const errorLine = await runWorker(workers.codex, { prompt: 'p', env: envWith('short-error-401'), resolve: fakeResolve });
+  assert.equal(errorLine.status, 'invalid_key');
+  const expired = await runWorker(workers.codex, { prompt: 'p', env: envWith('expired'), resolve: fakeResolve });
+  assert.equal(expired.status, 'expired_key');
+});
+
 test('çalıştırma: zaman aşımı süreci öldürür', async () => {
   const r = await runWorker(workers.agy, { prompt: 'p', env: envWith('sleep'), resolve: fakeResolve, timeoutMs: 1500 });
   assert.equal(r.status, 'timeout');

@@ -36,9 +36,12 @@ function killTree(child) {
 
 // Başarılı çıkışta cevabın sınıflandırılacak kısmı. CLI'ların kimlik hata mesajları kısadır; uzun bir cevap ise
 // işçinin işini anlatır ("yanıtın 401 olmasını doğruladım" gibi) ve yalnızca "Error:" satırları taranır.
+// Kısa cevapta da yalnızca "401"/"unauthorized" kelimesi tek başına kimlik hatası sayılmaz ("API 401 döner");
+// bunlar ancak "Error:" satırında ya da hatalı çıkışta (raw taranır) geçerlidir.
 function errorPart(text) {
-  if (text.length <= 200) return text;
-  return text.split('\n').filter((line) => /^\s*Error:/.test(line)).join('\n');
+  const errorLines = text.split('\n').filter((line) => /^\s*Error:/.test(line)).join('\n');
+  if (text.length > 200) return errorLines;
+  return `${errorLines}\n${text.replace(/\b401\b|unauthorized/gi, '')}`;
 }
 
 // Yazma modu tanımlı olmayan (write: null) işçiler yalnızca okuma işi alabilir.

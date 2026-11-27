@@ -3,7 +3,7 @@
 Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
 
 ## Durum
-- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 73 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
+- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 76 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
 - GitHub: `sirrakadembasti/orkestrasyonum`, **herkese açık** (gizli depoda Actions faturalama engeline takıldığı için açıldı), dal `master`. CI: Windows + Node 22, `npm test` — son çalışma yeşil.
 - Yetenekler: `status` (+ `--probe`), `models`, `run` (`--write`, `--worktree`, `--continue` — worktree çalışmasının devamı `--continue --write --worktree` ile işçinin dalında, `--task`, `--need/--model/--effort`, `--timeout`, `--stream`), `plan` (init/add/set/show), `profile` (DOĞRULANAN + ÇIKIŞ), `runs`, `watch`.
 - SKILL.md: beyin için **spec driven proje yürütme** (gereksinim → tasarım/taslak → görevler → uygula → ölçüt ölçüt doğrula → kullanıcı kabulü) ve not uygulaması v2'den çıkan dersler.
@@ -17,13 +17,12 @@ Son güncelleme: 2026-11-21. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 ## Not uygulaması v2'den çıkan geliştirme adayları (henüz yapılmadı)
 - **Birleşmiş işçi dallarının temizliği:** `orkestra/<işçi>-<zaman>` dalları birikiyor (not uygulamasında 7 tane). Seçenek: birleşmiş dalları listeleyen/silen bir komut (silme her zaman kullanıcı onayıyla).
 - **Plan ↔ spec bağı:** Kabul ölçütleri plana yalnızca `--note` metni olarak giriyor. Seçenek: `plan add --criteria G-1.1,G-1.2` alanı ve `plan show`'da ölçüt kapsaması.
-- **Salt okunur işçi prompt'u:** agy, prompt'ta "komut çalıştırma" denmezse komut deneyip izin reddiyle boş dönüyor. Seçenek: `run` salt okunur agy çağrısına bu uyarıyı kendisi eklesin.
-- **Sınıflandırma sezgisi:** Başarılı çıkışta ≤ 200 karakterlik cevap tamamen, uzun cevapta yalnızca `Error:` satırları taranıyor. Kısa bir başarılı cevapta "401" geçerse yine yanlış sınıflanabilir.
 - **İşçi raporundaki bağlantılar:** codex cevabı worktree yollarına bağlantı veriyor; worktree silindiği için bu yollar geçersiz kalıyor.
 - **Tarayıcı doğrulaması:** İşçiler tarayıcı açamıyor; arayüz ölçütlerini beyin doğruluyor. Orkestrada bunu kolaylaştıran bir şey yok.
 
-## Yapılanlar (2026-11-21)
+## Yapılanlar (2026-11-21, 2026-11-27)
 - **`--continue` + `--worktree`:** Devam, işçinin dalında ve önceki kopyanın aynı geçici yolunda açılan worktree'de sürer (claude oturumu klasöre bağlı). Değişiklik o dala yeni commit olur; değişiklik yoksa dal korunur; silinmiş dal aynı adla HEAD'den açılır; dal başka yerde checkout ise ya da önceki çalışma worktree'de değilse reddedilir. `--worktree` verilmeyen devam eskisi gibi ana klasörde. Gerçek claude (haiku) ve codex ile denendi: ikisi de önceki dosyayı hatırladı, ikinci commit aynı dala düştü.
+- **Küçük düzeltmeler paketi:** (D-1) salt okunur her agy çağrısının prompt'una "Yalnızca oku ve raporla; komut çalıştırma, dosya değiştirme." notu eklenir, çalışma kaydındaki prompt değişmez, iki kez eklenmez. (D-2) 0 çıkışlı kısa cevapta tek başına "401"/"unauthorized" kimlik hatası sayılmaz; `Error:` satırında ya da hatalı çıkışta sayılır, diğer kimlik kalıpları (login fail, expired…) kısa cevapta yine yakalanır.
 
 ## Küçük açık noktalar
 - `skill-test/slugify.js`: ilk sürümde yazma modunu denemek için kullanılan örnek dosya; hiçbir test kullanmıyor. Silinip silinmeyeceği kullanıcıya sorulmalı.

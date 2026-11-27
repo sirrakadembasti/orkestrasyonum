@@ -57,6 +57,14 @@ if (mode === 'echo') {
     'Oturum yoksa `/api/me` yanıtının 401 olmasını ve Unauthorized durumunda giriş ekranına dönülmesini testlerle doğruladım.',
     '`npm test` sonucu 22 test geçti, 0 başarısız.',
   ].join('\n'));
+} else if (mode === 'short-401') {
+  // Kısa, başarılı cevap yalnızca bir HTTP davranışını anlatıyor (kimlik hatası değil).
+  console.log('Oturum yoksa API 401 döner.');
+} else if (mode === 'short-error-401') {
+  console.log('Error: 401 Unauthorized');
+} else if (mode === 'short-login-fail') {
+  // "Error:" öneki olmadan, 0 çıkışla gelen gerçek kimlik hatası.
+  console.log('login fail: Please carry the API secret key in the X-Api-Key field');
 } else if (mode === 'opencode-text-then-error') {
   console.log(JSON.stringify({ type: 'text', sessionID: 'ses_x', part: { type: 'text', text: 'Başlıyorum' } }));
   console.log(JSON.stringify({ type: 'error', sessionID: 'ses_x', error: { data: { message: 'This API key has expired.' } } }));

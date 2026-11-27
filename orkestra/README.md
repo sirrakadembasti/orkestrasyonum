@@ -102,7 +102,9 @@ node bin/orkestra.mjs run codex --continue codex-20261118-101500-a1b2 -- "en kri
 | agy | `--output-format json` sonucundaki `conversation_id` | `--conversation <kimlik>` |
 | kimi | — desteklenmiyor | — |
 
-Devam, önceki çalışmanın işçisiyle ve klasöründe yapılır; okuma/yazma modu her çağrıda ayrıca verilir. Önceki çalışma `--worktree` ile yapıldıysa ve devam da işçinin dalında olsun istiyorsan `--write --worktree` ekle (bkz. Paralel yazma). OpenCode ve agy JSON biçiminde çalıştırılır; orkestra metni ve hata mesajlarını JSON'dan çıkarır (`--stream` ham JSON olaylarını gösterir). agy bir izin reddi yüzünden boş dönerse durum `izin reddedildi` olur.
+Devam, önceki çalışmanın işçisiyle ve klasöründe yapılır; okuma/yazma modu her çağrıda ayrıca verilir. Önceki çalışma `--worktree` ile yapıldıysa ve devam da işçinin dalında olsun istiyorsan `--write --worktree` ekle (bkz. Paralel yazma). OpenCode ve agy JSON biçiminde çalıştırılır; orkestra metni ve hata mesajlarını JSON'dan çıkarır (`--stream` ham JSON olaylarını gösterir). agy bir izin reddi yüzünden boş dönerse durum `izin reddedildi` olur. agy komut yasağı olmayan prompt'ta komut deneyip boş döndüğü için, salt okunur her agy çağrısının prompt'una orkestra "Yalnızca oku ve raporla; komut çalıştırma, dosya değiştirme." notunu ekler (çalışma kaydındaki prompt değişmez).
+
+Başarılı (0 çıkışlı) cevapta kimlik hatası taranırken kısa cevabın tamamı, uzun cevabın yalnızca `Error:` satırları bakılır; "401" ya da "unauthorized" kelimesi tek başına (ör. "API 401 döner") hata sayılmaz, ancak `Error:` satırında ya da hatalı çıkışta sayılır.
 
 ## Paralel yazma (`--worktree`)
 Birden fazla işçi aynı projede aynı anda yazacaksa `--write --worktree` kullan (proje git deposu olmalı):

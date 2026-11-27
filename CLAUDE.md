@@ -21,7 +21,7 @@ Node ≥ 22, **bağımlılık yok**. CI: `.github/workflows/ci.yml` (Windows, No
 - `bin/orkestra.mjs` — CLI: `status`, `models`, `run`, `plan init|add|set|show`, `profile`, `runs`, `watch`. Bayrak ayrıştırma: `BOOLEAN_FLAGS` (write, worktree, stream, json, probe) değer almaz; diğerleri sonraki argümanı `--` ile başlasa da değer alır.
 - `src/workers.mjs` — işçi tanımları: her işçinin `access.read`/`access.write` bayrakları (write `null` = yazamaz; agy), `session` (preset ya da çıktıdan yakalama), `parse` (codex son mesajı stdout'tan; opencode/agy JSON).
 - `src/runner.mjs` — süreci başlatır, zaman aşımı (varsayılan 180 sn) ve süreç ağacını öldürme, `runWorker`, `assertCanWrite`, model/efor seçimi.
-- `src/classify.mjs` — çıktı → durum (`invalid_key`, `timeout`, …). **Kural:** çıkış 0 ise yalnızca işçinin cevabı taranır; cevap ≤ 200 karakterse tamamı, daha uzunsa yalnızca `Error:` satırları (runner.mjs `errorPart`). Aksi hâlde başarılı işi anlatan "401" gibi metinler işçiyi yanlışlıkla başarısız sayar.
+- `src/classify.mjs` — çıktı → durum (`invalid_key`, `timeout`, …). **Kural:** çıkış 0 ise yalnızca işçinin cevabı taranır; cevap ≤ 200 karakterse tamamı (yalnız "401"/"unauthorized" kelimeleri hariç; bunlar ancak `Error:` satırında ya da hatalı çıkışta geçerli), daha uzunsa yalnızca `Error:` satırları (runner.mjs `errorPart`). Aksi hâlde başarılı işi anlatan "401" gibi metinler işçiyi yanlışlıkla başarısız sayar.
 - `src/worktree.mjs` — `--worktree`: `orkestra/<işçi>-<zaman>` dalı ve geçici kopya, bitince commit.
 - `src/plan.mjs` — `<proje>/.orkestra/plan.json`, dosya kilidiyle güncelleme, görev durumları todo/doing/review/done/failed/blocked.
 - `src/runlog.mjs` — çalışma kayıtları `~/.orkestra/runs/<kimlik>.json|.log` (`ORKESTRA_HOME`).
