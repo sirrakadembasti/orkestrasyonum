@@ -2,6 +2,7 @@
 // Beyin yalnızca karar verir: cevabı tek bir json bloğudur, dosyaları ve planı orkestra yazar.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readPlan, readyTasks, specCriterionTexts, verifyList } from './plan.mjs';
 
 const FENCE = '```';
 
@@ -28,12 +29,20 @@ const STAGE_RULES = {
     '- Bağımlılıkları `depends` ile yaz: aynı cevaptaki önceki `plan_add` eylemlerinin sıra numaraları (1 tabanlı; görev kimliklerini orkestra verir). `worker` isteğe bağlıdır; yazarsan aşağıdaki işçilerden biri olmalı.',
     '- `tasks.md`: her görevin başlığı, karşıladığı ölçütler, ilgili tasarım bölümü ve bağımlılığı; kullanıcı okuyup onaylayacak.',
   ].join('\n'),
+  execute: [
+    'Bu aşamada onaylı plandaki görevleri uygulatıp bitiriyorsun. Orkestra işi senin kararlarına göre yürütür; sen dosya yazmaz, komut çalıştırmazsın.',
+    '- Bu sürümde yapabileceklerin: soru sormak (`ask_user`), bir görevi engelli/başarısız işaretleyip not düşmek (`plan_set`) ve tüm görevler bitince `done`. İşçi atama, birleştirme ve doğrulama eylemleri sonraki sürümlerde eklenecek; şimdilik hazır görev varsa kullanıcıya sorarak ilerle.',
+    '- `done` yalnızca planda hiç bitmemiş görev kalmadığında geçerlidir; görevleri sen `done` yapamazsın (yalnızca doğrulama ya da kullanıcı onayıyla bitirilir).',
+  ].join('\n'),
 };
 
 const WRITE_SPEC = (stage) => `\`{ "type": "write_spec", "stage": "${stage}" }\` — belgeyi yazar ve kullanıcı onayını bekler. Belgenin tam markdown içeriğini JSON'a değil, cevabında json bloğundan ÖNCE gelen ayrı bir ${FENCE}\`markdown bloğuna yaz: açılış çiti dört ters tırnak + \`markdown\`, kapanış çiti dört ters tırnaktır (belge içindeki taslak/kod blokları üç ters tırnakla kalır).`;
 const ASK_USER = '`{ "type": "ask_user", "question": "<numaralı kısa sorular>" }` — kullanıcıya sorar ve cevabını bekler. Tek başına gelmeli, başka eylemle birlikte verilmez.';
 const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.1", "G-1.2"], "depends": [1], "worker": "<işçi>", "note": "<not>" }` — plana görev ekler (`depends`, `worker`, `note` isteğe bağlı).';
+const PLAN_SET = '`{ "type": "plan_set", "task": "t1", "status": "blocked", "note": "<neden>" }` — görevi `todo`/`failed`/`blocked` yapar ve/veya not ekler (`status` ya da `note` en az biri). `done` yapılamaz.';
+const DONE = '`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
 const actionsFor = (stage) => {
+  if (stage === 'execute') return [ASK_USER, PLAN_SET, DONE];
   if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
   return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
 };
@@ -45,6 +54,40 @@ const CONTEXT_DOCS = {
 };
 
 const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+
+// execute aşamasının bağlamı: plan, hazır/doğrulanacak görevler, son test, işçiler ve son kararlar.
+function executeContext(state, { dir, workers }) {
+  const plan = readPlan(dir);
+  const attempts = state.execute?.attempts ?? {};
+  const lines = plan.tasks.map((t) => [
+    `${t.id} [${t.status}] ${t.title}`,
+    `ölçüt: ${(t.criteria ?? []).join(', ') || '—'}`,
+    `bağımlı: ${t.depends.join(', ') || '—'}`,
+    `işçi: ${t.worker ?? '—'}`,
+    `deneme: ${attempts[t.id] ?? 0}`,
+    t.branch ? `dal: ${t.branch}` : null,
+  ].filter(Boolean).join(' · '));
+  const parts = [`## Plan (çalışma dalı: ${state.execute?.workBranch ?? '?'})
+${lines.join('\n') || '(görev yok)'}`];
+  parts.push(`Hazır görevler: ${readyTasks(plan).map((t) => t.id).join(', ') || 'yok'}`);
+  const texts = specCriterionTexts(dir);
+  const review = verifyList(plan, texts);
+  if (review.length) {
+    parts.push(`## Doğrulanacak görevler
+${review.map((t) => `${t.id} ${t.title}
+${t.criteria.map((c) => `  [ ] ${c.id}: ${c.text ?? '(spec metni yok)'}`).join('\n')}`).join('\n')}`);
+  }
+  const tests = state.execute?.tests;
+  if (tests) parts.push(`## Son test sonucu (çıkış ${tests.exit}, ${tests.at})
+${tests.tail}`);
+  parts.push(`## Spec belgeleri
+docs/spec/requirements.md, docs/spec/design.md, docs/spec/tasks.md (orkestra okur; sen yalnızca karar verirsin)`);
+  if (workers?.length) parts.push(`## Kullanabileceğin işçi kimlikleri
+${workers.join(', ')}`);
+  if (state.log?.length) parts.push(`## Son kararlar
+${state.log.slice(-10).map((e) => `- [${e.stage}] ${e.summary}`).join('\n')}`);
+  return parts.join('\n\n');
+}
 
 // error: önceki cevabın neden kabul edilmediği (tek düzeltme adımı için).
 export function buildPrompt(state, { dir, error = null, workers = null } = {}) {
@@ -59,7 +102,8 @@ export function buildPrompt(state, { dir, error = null, workers = null } = {}) {
     if (text) parts.push(`## ${title}\n${text}`);
   }
   if (stage === 'tasks' && workers?.length) parts.push(`## Kullanabileceğin işçi kimlikleri\n${workers.join(', ')}`);
-  const current = dir && readIfExists(join(dir, 'docs', 'spec', `${stage}.md`));
+  if (stage === 'execute') parts.push(executeContext(state, { dir, workers }));
+  const current = stage !== 'execute' && dir && readIfExists(join(dir, 'docs', 'spec', `${stage}.md`));
   if (current) parts.push(`## Mevcut ${stage}.md (gerekiyorsa bunu düzelt)\n${current}`);
   if (state.pending?.revise) parts.push(`## Kullanıcının düzeltme notu\n${state.pending.revise}`);
   if (state.qa?.length) {

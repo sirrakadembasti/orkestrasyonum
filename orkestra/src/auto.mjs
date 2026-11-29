@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
+import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
 import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, updatePlan } from './plan.mjs';
+
+export { suggestTestCmd };
 
 // requirements → design → tasks → execute → accept; ilk üç aşama ve kabul kullanıcı onayı ister.
 export const STAGES = ['requirements', 'design', 'tasks', 'execute', 'accept'];
 
 // Aşamada beynin verebileceği eylemler. Listede olmayan aşama henüz desteklenmiyor demektir.
-const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'], design: ['write_spec', 'ask_user'], tasks: ['write_spec', 'plan_add'] };
-
-// tasks onaylanınca spec ve plan hazırdır; uygulama/doğrulama döngüsü Faz 2'dir (henüz yok).
-const HANDOFF = "uygulama döngüsü Faz 2'de; spec (docs/spec/) ve plan hazır — SKILL.md akışıyla sürdür: plan show ile hazır görevlere bak, run --task ile işçilere ver, plan verify ile doğrula";
+const STAGE_ACTIONS = { requirements: ['write_spec', 'ask_user'], design: ['write_spec', 'ask_user'], tasks: ['write_spec', 'plan_add'], execute: EXECUTE_ACTIONS };
 // Onaylanınca geçilen sonraki aşama. Onaylı aşamaya geri dönülmez.
 const NEXT_STAGE = { requirements: 'design', design: 'tasks', tasks: 'execute' };
 
@@ -46,14 +46,14 @@ export function updateBrain(dir, fn) {
   return result;
 }
 
-export function startAuto(dir, { goal, worker, need, maxSteps, now = new Date() }) {
+export function startAuto(dir, { goal, worker, need, maxSteps, testCmd, now = new Date() }) {
   if (!goal?.trim()) throw new Error('hedef boş. Kullanım: orkestra auto start --dir <proje> --brain <işçi> -- "<hedef>"');
   if (!Object.keys(NEEDS).includes(need)) throw new Error(`geçersiz ihtiyaç: ${need} (${Object.keys(NEEDS).join('|')})`);
   if (!Number.isInteger(maxSteps) || maxSteps < 1) throw new Error(`geçersiz adım sınırı: ${maxSteps} (1 ya da daha büyük tam sayı)`);
   if (existsSync(brainPath(dir))) throw new Error(`auto zaten var: ${brainPath(dir)}`);
   if (!existsSync(planPath(dir))) initPlan(dir, goal.trim(), { now });
   const state = {
-    version: 1, goal: goal.trim(), brain: { worker, need }, stage: 'requirements', waiting: null,
+    version: 1, goal: goal.trim(), brain: { worker, need }, testCmd: typeof testCmd === 'string' ? testCmd.trim() : null, stage: 'requirements', waiting: null,
     approvals: {}, pending: { revise: null }, qa: [], specs: {}, steps: 0, maxSteps, log: [],
     createdAt: now.toISOString(), updatedAt: now.toISOString(),
   };
@@ -90,12 +90,15 @@ export function withBrainLock(dir, fn) {
 // Bekleme durumunun kullanıcıya söylenen hâli: ne bekleniyor ve hangi komutla devam edilir.
 export function waitingText(waiting) {
   if (!waiting) return 'hazır — auto run ile sürdür';
+  if (waiting.type === 'approval' && waiting.stage === 'accept') {
+    return 'kabul bekliyor: tüm görevler bitti (plan show ve docs/spec ile kontrol et; kabul için: auto approve accept)';
+  }
   if (waiting.type === 'approval') {
     return `onay bekliyor: ${waiting.stage} (docs/spec/${waiting.stage}.md'yi oku; onay için: auto approve ${waiting.stage}, düzeltme için: auto revise ${waiting.stage} -- "<not>")`;
   }
   if (waiting.type === 'answer') return `cevap bekliyor: ${waiting.question} (cevap için: auto answer -- "<cevap>")`;
   if (waiting.type === 'error') return `hata: ${waiting.message}`;
-  if (waiting.type === 'handoff') return waiting.message;
+  if (waiting.type === 'handoff' || waiting.type === 'finished') return waiting.message;
   return String(waiting.type);
 }
 
@@ -132,8 +135,10 @@ export function approveAuto(dir, stage, { note = null } = {}) {
   return updateBrain(dir, (state) => {
     assertAwaitingApproval(state, stage);
     state.approvals[stage] = { at: new Date().toISOString(), note: note?.trim() || null };
-    state.stage = NEXT_STAGE[stage];
-    state.waiting = null;
+    state.stage = NEXT_STAGE[stage] ?? stage;
+    state.waiting = stage === 'accept'
+      ? { type: 'finished', message: "iş kabul edildi; çalışma dalını main'e birleştirmek ve push etmek senin kararın" }
+      : null;
     return state;
   });
 }
@@ -141,6 +146,7 @@ export function approveAuto(dir, stage, { note = null } = {}) {
 // Kullanıcı belgeyi beğenmez: notu beyne verilir, aynı aşama yeniden yazılır (onay sayılmaz).
 export function reviseAuto(dir, stage, note) {
   assertNoRun(dir);
+  if (stage === 'accept') throw new Error('accept için düzeltme notu yok; eksik varsa kullanıcı yeni görev ekletir ya da kabul etmez');
   return updateBrain(dir, (state) => {
     assertAwaitingApproval(state, stage);
     if (!String(note ?? '').trim()) throw new Error('düzeltme notu boş. Kullanım: orkestra auto revise <aşama> --dir <proje> -- "<not>"');
@@ -152,6 +158,13 @@ export function reviseAuto(dir, stage, note) {
     }
     return state;
   });
+}
+
+// Test komutunu (sonradan) ayarlar: boş dize "testsiz" demektir.
+export function configAuto(dir, { testCmd } = {}) {
+  if (typeof testCmd !== 'string') throw new Error('--test-cmd ver (örn. --test-cmd "npm test"; boş dize testsiz demektir)');
+  assertNoRun(dir);
+  return updateBrain(dir, (state) => { state.testCmd = testCmd.trim(); return state; });
 }
 
 // Beynin eylemlerini aşamanın kurallarına göre doğrular; hatalıysa nedenini söyleyen bir hata verir.
@@ -166,6 +179,7 @@ function validateActions(stage, actions, { dir, workers = null } = {}) {
     if (typeof actions[0].question !== 'string' || !actions[0].question.trim()) throw new Error('soru boş');
     return;
   }
+  if (stage === 'execute') return validateExecuteActions(actions, { dir });
   const writes = actions.filter((a) => a.type === 'write_spec');
   if (writes.length !== 1) throw new Error('tam olarak bir write_spec ver');
   const [w] = writes;
@@ -213,6 +227,7 @@ function applyActions(dir, state, stage, actions) {
     state.waiting = { type: 'answer', question: ask.question.trim() };
     return;
   }
+  if (stage === 'execute') { applyExecuteActions(dir, state, actions); return; }
   const { content } = actions.find((a) => a.type === 'write_spec');
   mkdirSync(join(dir, 'docs', 'spec'), { recursive: true });
   writeFileSync(specPath(dir, stage), content.endsWith('\n') ? content : `${content}\n`);
@@ -247,9 +262,15 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null }) 
       const state = readBrain(dir);
       if (state.waiting) return state;
       const stage = state.stage;
-      if (stage === 'execute') return setWaiting(dir, { type: 'handoff', message: HANDOFF });
       if (!STAGE_ACTIONS[stage]) return fail(dir, `${stage} aşaması henüz desteklenmiyor`);
-      if (existsSync(specPath(dir, stage)) && !state.specs[stage]) {
+      if (stage === 'execute') {
+        const check = checkExecuteStart(dir, state);
+        if (check.error) return fail(dir, check.error);
+        updateBrain(dir, (s) => {
+          s.execute ??= { workBranch: null, current: null, attempts: {}, tests: null, userChecks: {} };
+          s.execute.workBranch ??= check.head;
+        });
+      } else if (existsSync(specPath(dir, stage)) && !state.specs[stage]) {
         return fail(dir, `docs/spec/${stage}.md zaten var ve auto'ya ait değil; taşı ya da sil, sonra auto run`);
       }
 

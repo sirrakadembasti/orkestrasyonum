@@ -14,7 +14,7 @@ import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
-import { answerAuto, approveAuto, readBrain, reviseAuto, runAuto, startAuto, waitingText } from '../src/auto.mjs';
+import { answerAuto, approveAuto, configAuto, readBrain, reviseAuto, runAuto, startAuto, suggestTestCmd, waitingText } from '../src/auto.mjs';
 import { resolveCommand } from '../src/resolve.mjs';
 import { executeRun, TASK_TEXT } from '../src/exec.mjs';
 
@@ -266,8 +266,18 @@ async function main() {
         goal: args.join(' '), worker: worker.id,
         need: typeof flags.need === 'string' ? flags.need : 'derin',
         maxSteps: flags['max-steps'] === undefined ? 40 : Number(flags['max-steps']),
+        testCmd: typeof flags['test-cmd'] === 'string' ? flags['test-cmd'] : undefined,
       });
       console.log(`auto başlatıldı: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need}) · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
+      if (state.testCmd === null) {
+        const sug = suggestTestCmd(dir);
+        console.log(`test komutu tanımlı değil (uygulama aşamasında gerekir): orkestra auto config --dir "${dir}" --test-cmd "${sug ?? '<komut>'}"`);
+      }
+      return;
+    }
+    if (sub === 'config') {
+      const state = configAuto(dir, { testCmd: flags['test-cmd'] });
+      console.log(`test komutu: ${state.testCmd === '' ? 'yok (testsiz)' : state.testCmd}`);
       return;
     }
     if (sub === 'run') {
@@ -313,6 +323,13 @@ async function main() {
       const state = readBrain(dir);
       if (flags.json) { console.log(JSON.stringify(state, null, 2)); return; }
       console.log(`hedef: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need})\naşama: ${state.stage}\nadım: ${state.steps}/${state.maxSteps}\ndurum: ${waitingText(state.waiting)}`);
+      if (['execute', 'accept'].includes(state.stage) || state.execute) {
+        if (state.execute?.workBranch) console.log(`çalışma dalı: ${state.execute.workBranch}`);
+        console.log(`test komutu: ${state.testCmd === null ? 'tanımlı değil' : state.testCmd === '' ? 'yok (testsiz)' : state.testCmd}`);
+        const counts = {};
+        for (const t of readPlan(dir).tasks) counts[t.status] = (counts[t.status] ?? 0) + 1;
+        console.log(`görevler: ${Object.entries(counts).map(([s, n]) => `${TASK_TEXT[s]} ${n}`).join(', ') || 'yok'}`);
+      }
       const approved = Object.keys(state.approvals);
       if (approved.length) console.log(`onaylanan: ${approved.join(', ')}`);
       if (state.log.length) {
@@ -321,7 +338,7 @@ async function main() {
       }
       return;
     }
-    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | approve | revise | answer | status)`);
+    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | config | approve | revise | answer | status)`);
   }
 
   if (command === 'branches') {

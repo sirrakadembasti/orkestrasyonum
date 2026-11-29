@@ -1,6 +1,6 @@
 # `auto` — Faz 2 görevleri
 
-Durum: **onaylandı** (2026-11-30). İlerleme: **T6 tamam** (`run` çekirdeği `src/exec.mjs`'te; testler 148/148, gerçek `claude` ile `--write --worktree --task` aynı sonucu verdi).
+Durum: **onaylandı** (2026-11-30). İlerleme: **T6 tamam**, **T7 tamam** (testler 159/159; gerçek `claude` beyni execute adımında planı gördü ve soru sordu; `auto config --test-cmd` ve `approve accept` bu görevde eklendi), T6: (`run` çekirdeği `src/exec.mjs`'te; testler 148/148, gerçek `claude` ile `--write --worktree --task` aynı sonucu verdi).
 
 Kaynak: [requirements.md](requirements.md) (O-4, O-7, O-8), [design-faz2.md](design-faz2.md). Görevler sıralıdır; her biri kırmızı testle başlar ve bittiğinde `npm test` yeşil, SKILL.md/README kodla çelişmez.
 

@@ -119,16 +119,15 @@ test('revise: tasks dışındaki aşamalarda plana dokunmaz', async () => {
   assert.equal(readPlan(dir).tasks.length, 2, 'onaylanan görevler planda kalır');
 });
 
-test('execute: tasks onaylanınca auto run beyni çağırmadan Faz 2 devrini söyler (O-2)', async () => {
+test('execute: tasks onaylanınca auto run önce başlangıç koşullarını denetler; git deposu değilse beyni çağırmadan durur (O-2)', async () => {
   const dir = await atTasksStage();
   await runAuto(dir, { call: fakeBrain([reply('ilk', GOOD)]).call });
   assert.equal(approveAuto(dir, 'tasks').stage, 'execute');
   const brain = fakeBrain([]);
   const state = await runAuto(dir, { call: brain.call });
   assert.equal(brain.calls.length, 0);
-  assert.equal(state.waiting.type, 'handoff');
-  assert.match(waitingText(state.waiting), /uygulama döngüsü Faz 2'de.*plan show.*run --task/s);
-  assert.equal((await runAuto(dir, { call: brain.call })).waiting.type, 'handoff', 'devir sürer');
+  assert.equal(state.waiting.type, 'error');
+  assert.match(waitingText(state.waiting), /git deposu değil/);
 });
 
 test('desteklenmeyen aşama (accept): açık hata, beyin çağrılmaz', async () => {
@@ -179,8 +178,8 @@ test('komut satırı: hedeften onaylı plana kadar tüm Faz 1 akışı', winOnly
   assert.match(show.stdout, /t1.*yapılacak.*codex.*G-1\.1,G-1\.2.*Kayıt olma/);
   assert.match(show.stdout, /kapsanmayan ölçüt: yok/);
   assert.equal(cli('auto', 'approve', 'tasks', '--dir', dir).status, 0);
-  const handoff = cli('auto', 'run', '--dir', dir);
-  assert.equal(handoff.status, 0, handoff.stderr);
-  assert.match(handoff.stdout, /uygulama döngüsü Faz 2'de/);
+  const exec = cli('auto', 'run', '--dir', dir);
+  assert.equal(exec.status, 1, 'execute başlangıç koşulu sağlanmadı: git deposu yok');
+  assert.match(exec.stdout, /git deposu değil/);
   assert.match(cli('auto', 'status', '--dir', dir).stdout, /onaylanan: requirements, design, tasks/);
 });

@@ -43,6 +43,7 @@ $O auto status --dir "<proje>" [--json]         # aşama, bekleme nedeni, adım 
 $O auto approve <aşama> --dir "<proje>" [--note "…"]   # bekleyen aşama belgesini onaylar
 $O auto revise <aşama> --dir "<proje>" -- "<not>"      # belgeyi notla yeniden yazdırır
 $O auto answer --dir "<proje>" -- "<cevap>"            # beynin sorusunu cevaplar
+$O auto config --dir "<proje>" --test-cmd "npm test"   # uygulama aşamasının test komutu ("" = testsiz)
 $O run <işçi> --dir "<proje>" --task <görev> … -- "<prompt>"   # çalışmayı plandaki göreve bağlar
 ```
 
@@ -97,7 +98,7 @@ Kullanıcı "orkestranın kendi beyniyle / auto ile yürüt" derse bu yolu kulla
    - **`cevap bekliyor`:** soruları kullanıcıya aynen ilet, cevabını `auto answer --dir P -- "<cevap>"` ile ver, tekrar `auto run`.
    - **`onay bekliyor: <aşama>`:** `docs/spec/<aşama>.md` dosyasını kullanıcıya göster. Kullanıcı onaylarsa `auto approve <aşama> --dir P [--note "…"]`; düzeltme isterse `auto revise <aşama> --dir P -- "<kullanıcının notu>"`; sonra `auto run`. Aşamalar sırayla: `requirements` → `design` → `tasks`.
    - **`hata:`** nedenini kullanıcıya söyle (`auto status`, `watch <kimlik>`). Beyin cevabı iki denemede de geçersizse ya da `--max-steps` aşıldıysa durur; beyin işçisini ya da sınırı değiştirmek için yeni bir `auto start` gerekir (önce `.orkestra/brain.json`'ı silmek kullanıcının kararıdır).
-   - **Faz 2 devri** (`tasks` onaylandı): spec ve plan hazır; "Proje yürütme" 6. adımdan (Uygula) kendin devam et: `plan show`, `run --task`, `plan verify`.
+   - **Uygulama (`execute`, Faz 2 yapım aşamasında):** `tasks` onaylandıktan sonra `auto run` önce ortamı denetler ve eksikse `hata:` ile nedeni söyler: proje git deposu olmalı, spec belgeleri commit edilmiş ve ağaç temiz olmalı, `HEAD` bir `orkestra-hedef/*` dalı olmalı (orkestra dal açmaz; "Proje yürütme" 2. adım), test komutu tanımlı olmalı (`auto config --dir P --test-cmd "npm test"`; testsiz için `""`). Şimdilik beyin işçi atayamaz/birleştiremez/doğrulayamaz: yalnızca soru sorar, görevi engeller ve `done` der; uygulamayı "Proje yürütme" 6. adımdan kendin sürdür (`plan show`, `run --task`, `plan verify`). Tüm görevler bitince beyin `done` der; `kabul bekliyor` çıkar, kullanıcı kabul ederse `auto approve accept`.
 3. **Onayı kullanıcının yerine verme.** `approve` ve `revise` yalnızca kullanıcının o aşama için açık sözüyle çalıştırılır; belgeyi göstermeden onaylama. `auto run` sürerken `approve`/`revise` reddedilir.
 4. Beyin hiçbir şeyi `main`'e birleştirmez, push etmez, dal silmez; yalnızca `docs/spec/{requirements,design,tasks}.md` yazar ve plana görev ekler. Projede kullanıcının kendi `docs/spec/<aşama>.md` dosyası varsa ezilmez, `auto run` hatayla durur. `tasks` aşamasını `revise` etmek, auto'nun eklediği yapılacak görevleri plandan silip yeniden kurar; senin elle eklediğin görevlere dokunmaz.
 5. Bağlamın kaybolursa `auto status` ve `plan show` durumun tek kaynağıdır; oradan devam et.

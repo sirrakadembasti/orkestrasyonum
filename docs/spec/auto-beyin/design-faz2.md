@@ -45,6 +45,7 @@ Durum: **onaylandı** (2026-11-30, kullanıcı). Gereksinimler: [requirements.md
 Beyin `dispatch` ile bir yazma işi verirken **kendisi dosya yazmaz**; çalışma ve birleştirme yalnızca orkestranın mevcut `run`/git kodundan geçer (`assertCanWrite`, aynı CLI'dan çift süreç yok, pasif işçiler).
 
 ## Komutlar
+- `auto config --dir P --test-cmd "<komut>"` (T7'de eklendi): test komutunu sonradan verir (`""` = testsiz); `auto start` yalnızca başlangıçta `--test-cmd` alabilir, verilmezse önerisini yazdırır.
 - `auto start … [--test-cmd "<komut>"]` (Faz 1 komutuna ek).
 - `auto confirm <görev> --dir P [--note "…"]`: yalnızca `waiting: confirm` iken; kullanıcının kendi doğruladığı ölçütleri `pass` sayar, görevi `done` yapar ve döngüyü sürdürmeye hazırlar.
 - `auto reject <görev> --dir P -- "<neden>"`: kullanıcı doğrulaması başarısız; görev `todo`'ya döner, neden notlanır ve sonraki prompt'a girer (`rework`).

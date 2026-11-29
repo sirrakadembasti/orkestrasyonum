@@ -187,12 +187,14 @@ Normalde beyin, SKILL.md'yi okuyan sohbet ajanıdır. `auto` ile beyin, seçtiğ
 node bin/orkestra.mjs auto start  --dir P --brain claude [--need derin] [--max-steps 40] -- "Giriş yapılan bir not uygulaması"
 node bin/orkestra.mjs auto run    --dir P                  # beyni bir şey beklenene kadar çalıştırır
 node bin/orkestra.mjs auto answer --dir P -- "Öğrenciler kullanacak"   # beynin sorusunu cevapla
+node bin/orkestra.mjs auto config --dir P --test-cmd "npm test"          # uygulama aşamasının test komutu ("" = testsiz)
+node bin/orkestra.mjs auto approve accept --dir P                       # tüm görevler bitince, işi kabul edince
 node bin/orkestra.mjs auto approve requirements --dir P    # docs/spec/requirements.md'yi okuduktan sonra
 node bin/orkestra.mjs auto revise  design --dir P -- "Mobil görünümü de yaz"   # onaylamayıp yeniden yazdır
 node bin/orkestra.mjs auto status --dir P [--json]
 ```
 
-- **Aşamalar:** `requirements` → `design` → `tasks` → `execute`. İlk üçü senin onayını bekler; onaysız aşama atlanmaz, onaylanan aşamaya geri dönülmez. `auto run` bir şey beklenince durur: `cevap bekliyor` (beyin sordu), `onay bekliyor: <aşama>` (belge yazıldı), `hata: …` ya da Faz 2 devri.
+- **Aşamalar:** `requirements` → `design` → `tasks` → `execute`. İlk üçü senin onayını bekler; onaysız aşama atlanmaz, onaylanan aşamaya geri dönülmez. `auto run` bir şey beklenince durur: `cevap bekliyor` (beyin sordu), `onay bekliyor: <aşama>` (belge yazıldı), `hata: …` `kabul bekliyor` (tüm görevler bitti). `tasks` onaylanınca `auto run` uygulama aşamasının ortamını denetler: git deposu, commit edilmiş spec ve temiz ağaç, `orkestra-hedef/*` dalında olmak ve `auto config --test-cmd` (ya da `auto start --test-cmd`) ile verilmiş test komutu (testsiz için `""`); eksik olanı `hata:` ile söyler. İşçi atama, birleştirme ve doğrulama eylemleri Faz 2'nin sonraki adımlarında geliyor.
 - **Belgeler:** beyin yalnızca `docs/spec/requirements.md`, `design.md` ve `tasks.md` dosyalarını yazar (kullanıcının kendi dosyasını ezmez). Gereksinimde ölçütler satır başında `G-1.1: …` biçiminde olmalıdır. `tasks` aşamasında beyin her görevi `plan_add` ile plana ekler; gereksinimdeki hiçbir ölçüt görevsiz kalamaz, kalırsa cevap reddedilir. `auto revise tasks` auto'nun eklediği yapılacak görevleri silip yeniden kurar, elle eklediklerine dokunmaz.
 - **Dayanıklılık:** durum `.orkestra/brain.json`'dadır (atomik yazılır); süreç ölürse `auto run` kaldığı yerden sürer. Aynı projede iki `auto run` çalışmaz; çalışırken `approve`/`revise` reddedilir. Geçersiz bir beyin cevabı için tek düzeltme adımı yapılır, olmazsa `hata` ile durur; `--max-steps` (varsayılan 40) aşılınca da durur. Beyin çağrıları `runs` listesinde "okuma" erişimiyle görünür; her çağrı için zaman aşımı `--timeout` (varsayılan 600 sn).
 - **Sınırlar:** `main`'e birleştirme, push ve dal silme yoktur; pasif işçiler görev alamaz. Tarayıcı gerektiren ölçütleri Faz 2'de sen doğrularsın.
