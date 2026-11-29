@@ -5,7 +5,7 @@ Bu depo **orkestra**'yı geliştirir: bilgisayardaki AI CLI'larını (claude, co
 **Beyin ve el:** Planlayan, iş dağıtan, doğrulayan **beyin**, `orkestra/SKILL.md`'yi okuyan sohbet ajanıdır. orkestra **el**dir: işçileri tanır, çalıştırır, izler, planı saklar. Karar vermez. SKILL.md hiçbir skills klasörüne kurulmaz; kullanıcı herhangi bir projede ajana "SKILL.md yolunu oku ve uygula, proje: <yol>" der.
 
 ## Önce oku
-- `ACIK-ISLER.md` — nerede kalındı, ertelenenler (B seçeneği: orkestranın kendi yönettiği beyin; plugin), geliştirme adayları.
+- `ACIK-ISLER.md` — nerede kalındı, ertelenenler (`auto` Faz 2), geliştirme adayları.
 - `orkestra/SKILL.md` — beynin talimatları (spec driven proje yürütme dahil). `orkestra/README.md` — kullanıcı belgesi.
 
 ## Komutlar
@@ -30,7 +30,6 @@ Node ≥ 22, **bağımlılık yok**. CI: `.github/workflows/ci.yml` (Windows, No
 - `src/profile.mjs` — DOĞRULANAN (planlardaki done/failed, son çalışmanın işçisine) ve ÇIKIŞ istatistikleri.
 - `src/status.mjs`, `credentials.mjs`, `catalog.mjs`, `effort.mjs`, `resolve.mjs`, `ids.mjs` — kimlik durumu, OpenCode sağlayıcı kataloğu, model katmanları (hizli/normal/derin) ve efor, komut çözümleme, kimlik üretimi.
 - `orkestra.config.json` — makineye özel (git dışı, `ORKESTRA_CONFIG`): `models` ve `disabled` (kimi pasif).
-- `skill-test/slugify.js` — ilk sürümün yazma modu deneme dosyası; kullanılmıyor (bkz. ACIK-ISLER.md).
 
 ## Değişmez kurallar
 - **API anahtarlarını asla girme, okuma, yazdırma.** Kimlik eklemek kullanıcının işi. Testler yalnızca mock anahtar kullanır.
