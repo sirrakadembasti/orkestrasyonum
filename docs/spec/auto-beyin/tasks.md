@@ -4,7 +4,7 @@ Durum: **onaylandı** (2026-11-27). İlerleme: **T1 tamam**, **T2 tamam** (gerç
 
 Kaynak: [requirements.md](requirements.md), [design.md](design.md). Görevler dikey dilimlerdir; her biri kırmızı testle başlar.
 
-**Gerçek denemeden bulgu (Faz 2 öncesi karar bekliyor, ACIK-ISLER'de aday):** Beyin uzun bir markdown belgeyi JSON dizesi içinde verince ilk cevap bir kez geçersiz JSON çıktı ("Unterminated string"); tek düzeltme adımı sorunu çözdü. Kırılganlığı azaltmak için `write_spec` içeriğini JSON dizesi yerine ayrı bir ` ```markdown ` bloğundan almak düşünülebilir; bu bir davranış değişikliği olduğu için önce onay gerekir.
+**Gerçek denemeden bulgu (Faz 2 öncesi karar bekliyor, ACIK-ISLER'de aday):** Beyin uzun bir markdown belgeyi JSON dizesi içinde verince ilk cevap bir kez geçersiz JSON çıktı ("Unterminated string"); tek düzeltme adımı sorunu çözdü. Kırılganlığı azaltmak için `write_spec` içeriğini JSON dizesi yerine ayrı bir ` ```markdown ` bloğundan almak düşünülebilir; **Giderildi (2026-11-29):** `write_spec` içeriği artık ayrı bir ````markdown bloğundan alınır (JSON `content` hâlâ kabul); gerçek `claude` beyniyle requirements ve design ilk denemede, düzeltme adımı olmadan yazıldı.
 
 | Görev | Kapsam | Gereksinim |
 |---|---|---|

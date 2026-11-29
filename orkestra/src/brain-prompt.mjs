@@ -30,7 +30,7 @@ const STAGE_RULES = {
   ].join('\n'),
 };
 
-const WRITE_SPEC = (stage) => `\`{ "type": "write_spec", "stage": "${stage}", "content": "<belgenin tam markdown içeriği>" }\` — belgeyi yazar ve kullanıcı onayını bekler.`;
+const WRITE_SPEC = (stage) => `\`{ "type": "write_spec", "stage": "${stage}" }\` — belgeyi yazar ve kullanıcı onayını bekler. Belgenin tam markdown içeriğini JSON'a değil, cevabında json bloğundan ÖNCE gelen ayrı bir ${FENCE}\`markdown bloğuna yaz: açılış çiti dört ters tırnak + \`markdown\`, kapanış çiti dört ters tırnaktır (belge içindeki taslak/kod blokları üç ters tırnakla kalır).`;
 const ASK_USER = '`{ "type": "ask_user", "question": "<numaralı kısa sorular>" }` — kullanıcıya sorar ve cevabını bekler. Tek başına gelmeli, başka eylemle birlikte verilmez.';
 const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.1", "G-1.2"], "depends": [1], "worker": "<işçi>", "note": "<not>" }` — plana görev ekler (`depends`, `worker`, `note` isteğe bağlı).';
 const actionsFor = (stage) => {
@@ -76,9 +76,16 @@ export function buildPrompt(state, { dir, error = null, workers = null } = {}) {
   return parts.join('\n\n');
 }
 
+// Belge bloğu: 4+ ters tırnaklı ```markdown çiti, aynı uzunlukta çitle kapanır (içteki ``` blokları bozulmaz).
+const MARKDOWN_BLOCK = /^(`{4,})markdown[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$/gm;
+
 // Beynin cevabındaki SON json bloğunu okur: { summary, actions }. Biçim bozuksa açık nedenle hata verir.
-export function parseBrainReply(text) {
-  const blocks = [...String(text ?? '').matchAll(/```json\s*([\s\S]*?)```/g)];
+// write_spec'te content yoksa belge, cevaptaki son markdown bloğundan gelir; ikisi de varsa blok kazanır.
+export function parseBrainReply(rawText) {
+  const raw = String(rawText ?? '');
+  const docs = [...raw.matchAll(MARKDOWN_BLOCK)].map((m) => m[2]);
+  const text = raw.replace(MARKDOWN_BLOCK, '');
+  const blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/g)];
   if (!blocks.length) throw new Error('cevapta json bloğu yok (cevabın sonuna ```json ... ``` bloğu koy)');
   let data;
   try { data = JSON.parse(blocks.at(-1)[1]); } catch (err) { throw new Error(`json bloğu geçerli JSON değil: ${err.message}`); }
@@ -86,5 +93,6 @@ export function parseBrainReply(text) {
   for (const a of data.actions) {
     if (!a || typeof a !== 'object' || typeof a.type !== 'string') throw new Error('her eylemin "type" alanı olmalı');
   }
+  if (docs.length) for (const a of data.actions) if (a.type === 'write_spec') a.content = docs.at(-1);
   return { summary: typeof data.summary === 'string' ? data.summary.trim() : '', actions: data.actions };
 }

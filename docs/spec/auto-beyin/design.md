@@ -37,7 +37,7 @@ Yazma atomik (geçici dosya + yeniden adlandırma). Beyin işçisinin varsayıla
 4. `ask_user` tek başına gelmeli; `waiting: answer`. `write_spec` uygulanınca `waiting: approval`. Doğrulama başarısızsa beyne hatayı gösteren **tek** düzeltme adımı yapılır; olmazsa `waiting: error`.
 5. Her adım `steps`'i artırır ve `log`a yazılır; `maxSteps` aşılınca `waiting: error`.
 
-`write_spec` yalnızca `docs/spec/<aşama>.md` dosyasına, aşama = mevcut aşama olacak biçimde yazar; başka yol reddedilir.
+`write_spec` yalnızca `docs/spec/<aşama>.md` dosyasına, aşama = mevcut aşama olacak biçimde yazar; başka yol reddedilir. Belgenin metni JSON dizesinde değil, cevaptaki ayrı bir dört ters tırnaklı ````markdown bloğunda gelir (içteki ``` blokları bozulmaz); `content` yoksa blok kullanılır, ikisi de varsa blok kazanır, eski `content` dizesi hâlâ kabul edilir.
 
 ## Komutlar
 - `auto start --dir P --brain <işçi> [--need hizli|normal|derin] [--max-steps n] -- "<hedef>"`: `brain.json` ve (yoksa) plan oluşturur. İşçi hazır olmalı, projede `auto` olmamalı.

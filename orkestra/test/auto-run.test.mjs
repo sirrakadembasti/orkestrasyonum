@@ -128,7 +128,7 @@ test('eylem doğrulama: ölçütsüz belge, izinsiz eylem, karışık eylem ve y
     [[{ type: 'dispatch', worker: 'codex' }], /izinsiz eylem: dispatch/],
     [[ask('Soru?'), writeSpec()], /ask_user tek başına/],
     [[writeSpec(SPEC, 'design')], /aşama.*requirements/],
-    [[writeSpec('  ')], /içerik boş/],
+    [[writeSpec('  ')], /içeriği yok/],
     [[ask(' ')], /soru boş/],
     [[], /eylem yok/],
   ];

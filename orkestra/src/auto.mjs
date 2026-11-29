@@ -170,7 +170,7 @@ function validateActions(stage, actions, { dir, workers = null } = {}) {
   if (writes.length !== 1) throw new Error('tam olarak bir write_spec ver');
   const [w] = writes;
   if (w.stage !== stage) throw new Error(`write_spec aşaması ${stage} olmalı (verilen: ${w.stage})`);
-  if (typeof w.content !== 'string' || !w.content.trim()) throw new Error('write_spec içerik boş');
+  if (typeof w.content !== 'string' || !w.content.trim()) throw new Error('write_spec içeriği yok: belgeyi dört ters tırnaklı ````markdown bloğuna yaz');
   if (stage === 'requirements' && !Object.keys(parseSpecCriteria(w.content)).length) {
     throw new Error('belgede satır başında "G-1.1: …" biçiminde kabul ölçütü yok');
   }

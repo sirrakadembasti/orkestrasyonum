@@ -90,7 +90,7 @@ Kullanıcı bir uygulamanın orkestrasyonla oluşturulmasını ya da geliştiril
 - Dal birleştirme, push, silme gibi geri dönüşü zor adımları kullanıcıya sormadan yapma.
 
 ## Orkestranın kendi beyni (`auto`, Faz 1: spec aşamaları)
-Kullanıcı "orkestranın kendi beyniyle / auto ile yürüt" derse bu yolu kullan; aksi hâlde yukarıdaki "Proje yürütme" akışını sen yürütürsün. Beyin, kullanıcının seçtiği bir **işçi CLI'ıdır** (varsayılan ihtiyaç `derin`) ve her adımda **salt okunur** çağrılır: kararını JSON eylem olarak döner, dosyaları ve planı orkestra yazar. Faz 1'de gereksinim, tasarım ve görev aşamalarını yürütür; uygulama ve doğrulama (execute) hâlâ sendedir.
+Kullanıcı "orkestranın kendi beyniyle / auto ile yürüt" derse bu yolu kullan; aksi hâlde yukarıdaki "Proje yürütme" akışını sen yürütürsün. Beyin, kullanıcının seçtiği bir **işçi CLI'ıdır** (varsayılan ihtiyaç `derin`) ve her adımda **salt okunur** çağrılır: kararını JSON eylem olarak (belge metni ayrı bir ````markdown bloğunda) döner, dosyaları ve planı orkestra yazar. Faz 1'de gereksinim, tasarım ve görev aşamalarını yürütür; uygulama ve doğrulama (execute) hâlâ sendedir.
 
 1. Önce çalışma dalını kur ("Proje yürütme" 2. adım), sonra `auto start --dir P --brain <işçi> -- "<hedef>"` (işçi kurulu ve pasif olmamalı; `profile` ile seç). Spec belgeleri `docs/spec/` altına, durum `.orkestra/brain.json`'a yazılır.
 2. `auto run --dir P` beyni bir şey beklenene kadar çalıştırır. 2 dakikadan uzun sürebilir: arka planda başlat (`--timeout sn`, varsayılan 600). Çıktının son satırı beklenen şeyi söyler:

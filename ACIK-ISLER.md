@@ -3,7 +3,7 @@
 Son güncelleme: 2026-11-27. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
 
 ## Durum
-- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 136 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
+- Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 144 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
 - GitHub: `sirrakadembasti/orkestrasyonum`, **herkese açık** (gizli depoda Actions faturalama engeline takıldığı için açıldı), dal `master`. CI: Windows + Node 22, `npm test` — son çalışma yeşil.
 - Yetenekler: `status` (+ `--probe`), `models`, `run` (`--write`, `--worktree`, `--continue` — worktree çalışmasının devamı `--continue --write --worktree` ile işçinin dalında, `--task`, `--need/--model/--effort`, `--timeout`, `--stream`), `plan` (init/add/set/show), `profile` (DOĞRULANAN + ÇIKIŞ), `runs`, `watch`.
 - SKILL.md: beyin için **spec driven proje yürütme** (gereksinim → tasarım/taslak → görevler → uygula → ölçüt ölçüt doğrula → kullanıcı kabulü) ve not uygulaması v2'den çıkan dersler.
@@ -23,11 +23,11 @@ Son güncelleme: 2026-11-27. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 - **Doğrulama listesi (`plan verify`):** doğrulanacak görevlerin ölçütlerini spec metniyle `[ ] G-1.1: …` listesi olarak basar (`--task`, `--json`); salt okunur; SKILL.md adım 7 listeyi almayı ve her ölçütü yoklamayı şart koşar. Kapsam dışı kalanlar (istenirse sonraya): ölçüt türü işareti (tarayıcı/test), uygulamayı ayağa kaldıran `serve`, kanıtın plana kaydı.
 
 - **`auto` Faz 1 (spec aşamaları):** `auto start|run|status|approve|revise|answer`. Beyin seçilen bir işçi CLI'ıdır, hep salt okunur çağrılır, JSON eylem döner (`write_spec`, `ask_user`, `plan_add`); orkestra doğrular ve uygular. Aşamalar requirements → design → tasks, her biri kullanıcı onayıyla; tasks gereksinimdeki her ölçütü kapsamak zorunda; `revise tasks` auto görevlerini ikilemeden yeniden kurar. Gerçek `claude` beyniyle hedeften 7–8 görevlik, 47 ölçütü tam kapsayan plana kadar denendi. Spec: `docs/spec/auto-beyin/`.
+- **`write_spec` markdown bloğu:** belge metni JSON dizesi yerine cevaptaki ayrı bir ````markdown bloğundan alınır (içteki ``` blokları bozulmaz; eski `content` hâlâ kabul). Geçersiz-JSON kırılganlığını giderir; gerçek `claude` ile requirements ve design düzeltme adımı olmadan yazıldı.
 
 ## Küçük açık noktalar
 - `skill-test/slugify.js`: ilk sürümde yazma modunu denemek için kullanılan örnek dosya; hiçbir test kullanmıyor. Silinip silinmeyeceği kullanıcıya sorulmalı.
 - SKILL.md'deki spec driven bölüm gerçek bir projede uygulanarak doğrulandı; ayrıca alt ajanlarla baskı testi (writing-skills yöntemi) yapılmadı.
-- `auto`: beyin uzun markdown belgeyi JSON dizesi içinde verince ara sıra geçersiz JSON üretiyor (gerçek denemede 5 çağrının 1'i; tek düzeltme adımı kurtardı). Aday: `write_spec` içeriğini JSON dizesi yerine ayrı bir markdown bloğundan almak (davranış değişikliği: önce onay).
 - Entegrasyon testi CI'da çalışmıyor (gerçek opencode ister).
 
 ## Gelecekte çalışırken
