@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
-import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatch, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
+import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatch, performMerge, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
 import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, updatePlan } from './plan.mjs';
 
 export { suggestTestCmd };
@@ -312,6 +312,12 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null, ru
           if (!run) return fail(dir, 'dispatch için işçi çalıştırıcı verilmedi');
           const last = await performDispatch(dir, dispatch, { run, update: (fn) => updateBrain(dir, fn) });
           onStep({ step: readBrain(dir).steps, stage, summary: `dispatch ${dispatch.task} → ${dispatch.worker}: ${last.statusText}` });
+        }
+        const merge = reply.actions.find((a) => a.type === 'merge');
+        if (merge) {
+          const merged = performMerge(dir, merge, { update: (fn) => updateBrain(dir, fn), testCmd: readBrain(dir).testCmd });
+          if (merged.error) return fail(dir, merged.error);
+          onStep({ step: readBrain(dir).steps, stage, summary: merged.summary });
         }
       }
       if (!accepted) return fail(dir, `beyin cevabı geçersiz: ${error}`);

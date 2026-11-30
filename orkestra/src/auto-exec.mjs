@@ -1,6 +1,6 @@
 // auto Faz 2 — execute aşaması: başlangıç koşulları, eylem doğrulama ve uygulama.
 // Saf işlevler: durumu (brain.json) kendileri yazmaz; auto.mjs kilit ve yazmayı yönetir.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STATUS_TEXT } from './classify.mjs';
@@ -8,7 +8,9 @@ import { readPlan, readyTasks, setTask, specCriterionTexts, updatePlan } from '.
 import { readRun } from './runlog.mjs';
 
 export const WORK_BRANCH_PREFIX = 'orkestra-hedef/';
-export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'dispatch', 'done'];
+export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'dispatch', 'merge', 'done'];
+export const TEST_TIMEOUT_MS = 300_000;
+const TEST_TAIL_LINES = 80;
 export const MAX_ATTEMPTS = 3;
 const PLAN_SET_STATUSES = ['todo', 'failed', 'blocked'];
 
@@ -62,9 +64,14 @@ export function validateExecuteActions(actions, { dir, state = null, workers = n
     return;
   }
   const dispatches = actions.filter((a) => a.type === 'dispatch');
+  const merges = actions.filter((a) => a.type === 'merge');
   if (dispatches.length > 1) throw new Error('bir adımda en fazla bir dispatch ver (işler sıralı yürür)');
-  if (dispatches.length && actions.at(-1).type !== 'dispatch') throw new Error('dispatch cevabın son eylemi olmalı (arkasına eylem gelmez)');
+  if (merges.length > 1) throw new Error('bir adımda en fazla bir merge ver (birleştirmeler sıralı yürür)');
+  if (dispatches.length && merges.length) throw new Error('bir adımda en fazla bir dispatch ya da merge ver (ikisi birlikte değil)');
+  const op = dispatches[0] ?? merges[0];
+  if (op && actions.at(-1) !== op) throw new Error(`${op.type} cevabın son eylemi olmalı (arkasına eylem gelmez)`);
   if (dispatches.length) validateDispatch(dispatches[0], { plan, state, workers, writable });
+  if (merges.length) validateMerge(merges[0], { dir, plan });
   actions.filter((a) => a.type === 'plan_set').forEach((a, i) => {
     const name = `plan_set ${i + 1}`;
     if (!plan.tasks.some((t) => t.id === a.task)) throw new Error(`${name}: bilinmeyen görev: ${a.task}`);
@@ -79,7 +86,7 @@ export function validateExecuteActions(actions, { dir, state = null, workers = n
 
 // Doğrulanmış execute eylemlerini uygular. plan_set planı değiştirir; done kabul aşamasına geçirir.
 export function applyExecuteActions(dir, state, actions) {
-  actions = actions.filter((a) => a.type !== 'dispatch'); // dispatch uzun sürer; auto.mjs ayrıca çalıştırır
+  actions = actions.filter((a) => a.type !== 'dispatch' && a.type !== 'merge'); // uzun sürerler; auto.mjs ayrıca çalıştırır
   if (actions.some((a) => a.type === 'done')) {
     state.stage = 'accept';
     state.waiting = { type: 'approval', stage: 'accept' };
@@ -107,6 +114,16 @@ function validateDispatch(a, { plan, state, workers, writable }) {
   if ((state?.execute?.attempts?.[task.id] ?? 0) >= MAX_ATTEMPTS) {
     throw new Error(`dispatch: ${task.id} için deneme sınırı (${MAX_ATTEMPTS}) aşıldı; görevi plan_set ile failed/blocked yap ya da kullanıcıya sor`);
   }
+}
+
+// merge: görev review olmalı, işçi dalı (orkestra/*) kayıtlı ve depoda var olmalı.
+function validateMerge(a, { dir, plan }) {
+  const task = plan.tasks.find((t) => t.id === a.task);
+  if (!task) throw new Error(`merge: bilinmeyen görev: ${a.task}`);
+  if (task.status !== 'review') throw new Error(`merge: ${task.id} review değil (durum: ${task.status}); yalnızca işçisi bitirmiş görev birleştirilir`);
+  if (!task.branch) throw new Error(`merge: ${task.id} için dal kayıtlı değil (işçi dal bırakmadı)`);
+  if (!task.branch.startsWith('orkestra/')) throw new Error(`merge: ${task.branch} bir orkestra/ işçi dalı değil; yalnızca işçi dalları birleştirilir`);
+  try { git(dir, 'rev-parse', '--verify', `refs/heads/${task.branch}`); } catch { throw new Error(`merge: ${task.branch} dalı bulunamadı (silinmiş olabilir); görevi yeniden ver`); }
 }
 
 // İşçiye giden prompt: orkestra görevin ölçütlerinin tam metnini ve spec yollarını beynin prompt'unun önüne koyar.
@@ -172,4 +189,41 @@ export async function performDispatch(dir, action, { run, update, brainPrompt = 
     s.log.push({ at: last.at, stage: 'execute', run: last.run, summary: `dispatch ${action.task} → ${action.worker}: ${last.statusText}`, actions: ['dispatch'] });
   });
   return last;
+}
+
+// Test komutunu proje klasöründe çalıştırır; yalnızca çıktının son satırları saklanır.
+function runTests(dir, testCmd) {
+  const r = spawnSync(testCmd, { cwd: dir, shell: true, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const lines = `${r.stdout ?? ''}${r.stderr ?? ''}`.split(/\r?\n/);
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  if (r.error?.code === 'ETIMEDOUT') lines.push(`(test komutu ${TEST_TIMEOUT_MS / 1000} sn içinde bitmedi, durduruldu)`);
+  else if (r.error) lines.push(`(test komutu çalıştırılamadı: ${r.error.message})`);
+  return { exit: r.status ?? -1, tail: lines.slice(-TEST_TAIL_LINES).join('\n') };
+}
+
+// merge: işçi dalını yalnızca çalışma dalına --no-ff ile birleştirir; çakışırsa geri alır. Temiz birleşmede testCmd çalışır.
+// Dönüş: { tests, summary } ya da { error }.
+export function performMerge(dir, action, { update, testCmd }) {
+  const task = readPlan(dir).tasks.find((t) => t.id === action.task);
+  const branch = task.branch;
+  let identity = [];
+  try { if (!git(dir, 'config', 'user.email')) throw new Error('yok'); } catch { identity = ['-c', 'user.name=orkestra', '-c', 'user.email=orkestra@localhost']; }
+  try {
+    git(dir, ...identity, 'merge', '--no-ff', '--no-verify', '-m', `orkestra: ${task.id} birleştirildi (${branch})`, branch);
+  } catch (err) {
+    let files = [];
+    try { files = git(dir, 'diff', '--name-only', '--diff-filter=U').split(/\r?\n/).filter(Boolean); } catch { /* yok say */ }
+    try { git(dir, 'merge', '--abort'); } catch { /* birleşme hiç başlamamış olabilir */ }
+    const why = files.length ? `çakışan dosyalar: ${files.join(', ')}` : String(err.stderr ?? err.message).trim().split(/\r?\n/).slice(-3).join(' ');
+    return { error: `${task.id} (${branch}) çalışma dalına birleştirilemedi, çakışma; birleşme geri alındı. ${why}. Çözüm kullanıcıda: dalı elle birleştir ya da görevi yeniden ver, sonra auto run` };
+  }
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const workBranch = git(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
+  const tests = testCmd ? { at: new Date().toISOString(), branch: workBranch, head, ...runTests(dir, testCmd), afterMerge: task.id } : null;
+  const summary = `merge ${task.id} → ${workBranch}: ${tests ? `test çıkış ${tests.exit}` : 'testsiz proje'}`;
+  update((s) => {
+    s.execute.tests = tests;
+    s.log.push({ at: new Date().toISOString(), stage: 'execute', run: null, summary, actions: ['merge'] });
+  });
+  return { tests, summary };
 }

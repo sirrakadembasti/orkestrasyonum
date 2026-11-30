@@ -123,7 +123,7 @@ test('execute prompt: hedef, plan tablosu, hazır görev, işçiler ve izinli ey
   assert.ok(!/hazır görevler?:.*t2/i.test(p), 't2 bağımlı olduğu için hazır değil');
   assert.ok(p.includes('codex, claude'), 'işçiler');
   assert.ok(p.includes('ask_user') && p.includes('plan_set') && p.includes('"done"'), 'izinli eylemler');
-  assert.ok(!p.includes('"merge"'), 'merge henüz yok');
+  assert.ok(p.includes('"merge"') && !p.includes('verify_result"'), 'merge var, verify_result henüz yok');
 });
 
 test('plan_set: todo/failed/blocked ve not; done yasak, bilinmeyen görev ve durum reddedilir (E-3)', async () => {
@@ -152,12 +152,12 @@ test('plan_set: todo/failed/blocked ve not; done yasak, bilinmeyen görev ve dur
   assert.match((await runAuto(dir4, { call: badStatus.call })).waiting.message, /durum/);
 });
 
-test('izinsiz eylem: merge henüz yok; write_spec execute aşamasında reddedilir (E-3)', async () => {
+test('izinsiz eylem: verify_result henüz yok; write_spec execute aşamasında reddedilir (E-3)', async () => {
   const dir = atExecute();
-  const brain = fakeBrain([reply('x', [{ type: 'merge', task: 't1' }]), reply('x', [{ type: 'write_spec', stage: 'tasks', content: 'a' }])]);
+  const brain = fakeBrain([reply('x', [{ type: 'verify_result', task: 't1' }]), reply('x', [{ type: 'write_spec', stage: 'tasks', content: 'a' }])]);
   const state = await runAuto(dir, { call: brain.call });
   assert.match(state.waiting.message, /izinsiz eylem: write_spec/);
-  assert.match(brain.calls[1], /izinsiz eylem: merge/, 'düzeltme adımı hatayı gösterir');
+  assert.match(brain.calls[1], /izinsiz eylem: verify_result/, 'düzeltme adımı hatayı gösterir');
 });
 
 test('done: yalnızca tüm görevler bitince; kabul aşamasına geçer, approve accept işi bitirir (E-4)', async () => {

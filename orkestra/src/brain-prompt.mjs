@@ -32,7 +32,7 @@ const STAGE_RULES = {
   execute: [
     'Bu aşamada onaylı plandaki görevleri uygulatıp bitiriyorsun. Orkestra işi senin kararlarına göre yürütür; sen dosya yazmaz, komut çalıştırmazsın.',
     '- Hazır görevleri sırayla işçiye ver (`dispatch`): bir adımda en fazla bir dispatch, cevabın son eylemi. Orkestra işçiyi yazma modunda kendi dalında çalıştırır ve görevin ölçütlerinin tam metnini, spec yollarını ve "önce test yaz" kuralını isteminin önüne kendisi ekler; sen yalnızca işin ne olduğunu ve dokunulacak dosyaları yaz. Görev başına en fazla 3 deneme.',
-    '- İşçi bitince görev `review` olur; işçinin raporu kanıt değildir. Birleştirme ve doğrulama eylemleri sonraki sürümlerde eklenecek; o zamana dek biten görevleri kullanıcıya bildir (`ask_user`).',
+    '- İşçi bitince görev `review` olur; işçinin raporu kanıt değildir. `review` görevin dalını `merge` ile çalışma dalına birleştirt: orkestra `git merge --no-ff` yapar (çakışırsa geri alıp durur), temiz birleşmede kullanıcının test komutunu çalıştırır ve sonucu (çıkış kodu, son satırlar) sonraki istemde sana gösterir. Bir adımda en fazla bir `dispatch` ya da `merge` verilir; ikisi de cevabın son eylemidir. Test kırmızıysa birleşme geri alınmaz: düzeltmeyi yeni bir `dispatch` ile ver. Doğrulama eylemi (`verify_result`) sonraki sürümde eklenecek; o zamana dek doğrulanacak görevleri kullanıcıya bildir (`ask_user`).',
     '- Başarısız ya da zaman aşımına düşen görev için dalı incele; aynı işçiye devam (`continue`: önceki çalışma kimliği) ya da başka işçi ver. Çözemediğini `plan_set` ile `blocked` yap ve kullanıcıya sor.',
     '- `done` yalnızca planda hiç bitmemiş görev kalmadığında geçerlidir; görevleri sen `done` yapamazsın (yalnızca doğrulama ya da kullanıcı onayıyla bitirilir).',
   ].join('\n'),
@@ -43,9 +43,10 @@ const ASK_USER = '`{ "type": "ask_user", "question": "<numaralı kısa sorular>"
 const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.1", "G-1.2"], "depends": [1], "worker": "<işçi>", "note": "<not>" }` — plana görev ekler (`depends`, `worker`, `note` isteğe bağlı).';
 const PLAN_SET = '`{ "type": "plan_set", "task": "t1", "status": "blocked", "note": "<neden>" }` — görevi `todo`/`failed`/`blocked` yapar ve/veya not ekler (`status` ya da `note` en az biri). `done` yapılamaz.';
 const DISPATCH = '`{ "type": "dispatch", "task": "t1", "worker": "<işçi>", "prompt": "<işin ne olduğu, dokunulacak dosyalar>", "continue": "<önceki çalışma kimliği>" }` — hazır görevi işçiye verir (`continue` isteğe bağlı: aynı işçinin önceki çalışmasını sürdürür). Cevabın son eylemi olmalı.';
-const DONE = '`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
+const MERGE = '`{ "type": "merge", "task": "t1" }` — `review` durumundaki görevin işçi dalını çalışma dalına birleştirir ve test komutunu çalıştırır (dal silinmez). Cevabın son eylemi olmalı.';
+const DONE ='`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
 const actionsFor = (stage) => {
-  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, DONE];
+  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, MERGE, DONE];
   if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
   return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
 };
@@ -86,8 +87,9 @@ ${t.criteria.map((c) => `  [ ] ${c.id}: ${c.text ?? '(spec metni yok)'}`).join('
 ${last.report || '(rapor yok)'}`);
   }
   const tests = state.execute?.tests;
-  if (tests) parts.push(`## Son test sonucu (çıkış ${tests.exit}, ${tests.at})
+  if (tests) parts.push(`## Son test sonucu (${tests.afterMerge} birleşmesinden sonra · çıkış ${tests.exit} · ${tests.at})
 ${tests.tail}`);
+  else if (state.testCmd === '') parts.push('## Test\nTest komutu yok (testsiz proje): ölçütler testle kanıtlanamaz.');
   parts.push(`## Spec belgeleri
 docs/spec/requirements.md, docs/spec/design.md, docs/spec/tasks.md (orkestra okur; sen yalnızca karar verirsin)`);
   if (workers?.length) parts.push(`## Görev verebileceğin (yazabilen) işçi kimlikleri
