@@ -46,8 +46,11 @@ const DISPATCH = '`{ "type": "dispatch", "task": "t1", "worker": "<işçi>", "pr
 const MERGE = '`{ "type": "merge", "task": "t1" }` — `review` durumundaki görevin işçi dalını çalışma dalına birleştirir ve test komutunu çalıştırır (dal silinmez). Cevabın son eylemi olmalı.';
 const VERIFY = '`{ "type": "verify_result", "task": "t1", "decision": "done", "results": [{ "criterion": "G-1.1", "kind": "test", "status": "pass", "evidence": "<hangi test, ne gördün>" }], "how": "<user ölçüt için kullanıcıya talimat>" }` — `review` görevi doğrular (`decision`: `done`|`rework`|`failed`; `kind`: `test`|`user`; `status`: `pass`|`fail`). Görevin tüm ölçütleri `results`ta olmalı. Cevabın son eylemi olmalı.';
 const DONE = '`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
-const actionsFor = (stage) => {
-  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, MERGE, VERIFY, DONE];
+const PROBE = '`{ "type": "probe", "task": "t1", "checks": [{ "path": "/", "contains": "Renk değiştir" }, { "path": "/yok", "status": 404 }] }` — birleşmiş `review` görevi için kullanıcının verdiği sunucuyu başlatır, her `path`\'e GET atar (durum kodu + gövde; `status` beklenen HTTP kodudur, verilmezse 400 altı geçer; `contains` verirsen metni arar; en çok 10 kontrol) ve sunucuyu kapatır. Tarayıcı ve JavaScript yoktur: yalnızca HTTP yanıtı görülür, tıklama/görünüm gibi ölçütler `user` kalır. Geçen kontrolü `verify_result`\'ta `kind: "probe"` ile kanıt göster. Cevabın son eylemi olmalı.';
+const actionsFor = (stage, state = null) => {
+  const parallel = state?.parallel ?? 1;
+  const dispatch = parallel > 1 ? `${DISPATCH} Bu projede bir cevapta en çok ${parallel} dispatch verebilirsin: bağımsız (birbirine bağlı olmayan) hazır görevleri FARKLI işçilere ver (aynı işçiden iki dispatch olmaz) ve aynı anda verdiğin görevlerin farklı dosyalara dokunduğundan emin ol (çakışma birleştirmede çıkar). Birden çok dispatch birlikte cevabın son eylemleridir.` : DISPATCH;
+  if (stage === 'execute') return [ASK_USER, PLAN_SET, dispatch, MERGE, ...(state?.serveCmd && state?.serveUrl ? [PROBE] : []), VERIFY, DONE];
   if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
   return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
 };
@@ -83,15 +86,20 @@ ${lines.join('\n') || '(görev yok)'}`];
 ${review.map((t) => `${t.id} ${t.title}
 ${t.criteria.map((c) => `  [ ] ${c.id}: ${c.text ?? '(spec metni yok)'}`).join('\n')}`).join('\n')}`);
   }
-  const last = state.execute?.lastRun;
-  if (last) {
+  const lasts = state.execute?.lastRuns?.length ? state.execute.lastRuns : [state.execute?.lastRun].filter(Boolean);
+  for (const last of lasts) {
     parts.push(`## Son işçi raporu (${last.task} · ${last.worker} · ${last.statusText}${last.branch ? ` · dal: ${last.branch}` : ''})
 ${last.report || '(rapor yok)'}`);
   }
   const tests = state.execute?.tests;
   if (tests) parts.push(`## Son test sonucu (${tests.afterMerge} birleşmesinden sonra · çıkış ${tests.exit} · ${tests.at})
 ${tests.tail}`);
-  else if (state.testCmd === '') parts.push('## Test\nTest komutu yok (testsiz proje): ölçütler testle kanıtlanamaz.');
+  const pr = state.execute?.probe;
+  if (pr) {
+    parts.push(`## Son probe sonucu (${pr.task} · ${pr.url} · ${pr.at})
+${pr.error ?? pr.results.map((r) => `${r.path} → ${r.status ?? 'istek hatası'}${r.contains ? ` · "${r.contains}" ${r.found ? 'bulundu' : 'YOK'}` : ''} · ${r.pass ? 'GEÇTİ' : 'GEÇMEDİ'}\n${String(r.excerpt).slice(0, 400)}`).join('\n')}`);
+  }
+  if (!tests && state.testCmd === '') parts.push('## Test\nTest komutu yok (testsiz proje): ölçütler testle kanıtlanamaz.');
   parts.push(`## Spec belgeleri
 docs/spec/requirements.md, docs/spec/design.md, docs/spec/tasks.md (orkestra okur; sen yalnızca karar verirsin)`);
   if (workers?.length) parts.push(`## Görev verebileceğin (yazabilen) işçi kimlikleri
@@ -127,7 +135,7 @@ export function buildPrompt(state, { dir, error = null, workers = null } = {}) {
     `Cevabının sonuna **tek bir** ${FENCE}json bloğu koy (başka json bloğu koyma):`,
     `${FENCE}json\n{ "summary": "bu adımda ne yaptığının tek cümlelik özeti", "actions": [ ... ] }\n${FENCE}`,
     'Bu aşamada izinli eylemler:',
-    ...actionsFor(stage).map((a) => `- ${a}`),
+    ...actionsFor(stage, state).map((a) => `- ${a}`),
   ].join('\n'));
   return parts.join('\n\n');
 }

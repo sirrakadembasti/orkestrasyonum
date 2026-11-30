@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
-import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatch, performMerge, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
+import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatches, cleanAfterDone, LOCAL_URL, performMerge, performProbe, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
 import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, setTask, updatePlan } from './plan.mjs';
 
 export { suggestTestCmd };
@@ -160,6 +160,7 @@ export function confirmAuto(dir, task, { note = null } = {}) {
     const items = state.waiting.items.map((i) => i.criterion).join(', ');
     updatePlan(dir, (plan) => setTask(plan, task, { status: 'done', note: `kullanıcı doğruladı: ${items}${note?.trim() ? ` — ${note.trim()}` : ''}` }));
     delete state.execute.userChecks[task];
+    cleanAfterDone(dir, state, task);
     state.log.push({ at: new Date().toISOString(), stage: 'execute', run: null, summary: `kullanıcı doğruladı ${task}: ${items}`, actions: ['confirm'] });
     state.waiting = null;
     return state;
@@ -198,10 +199,25 @@ export function reviseAuto(dir, stage, note) {
 }
 
 // Test komutunu (sonradan) ayarlar: boş dize "testsiz" demektir.
-export function configAuto(dir, { testCmd } = {}) {
-  if (typeof testCmd !== 'string') throw new Error('--test-cmd ver (örn. --test-cmd "npm test"; boş dize testsiz demektir)');
+export function configAuto(dir, { testCmd, cleanBranches, serveCmd, serveUrl, parallel } = {}) {
+  const given = [testCmd, serveCmd, serveUrl].some((v) => typeof v === 'string') || typeof cleanBranches === 'boolean' || parallel !== undefined;
+  if (!given) {
+    throw new Error('ayar ver: --test-cmd "npm test" (boş dize testsiz demektir), --clean-branches | --no-clean-branches, --serve-cmd "<komut>" --serve-url "http://localhost:<port>", --parallel <1-3>');
+  }
+  if (parallel !== undefined && !(Number.isInteger(parallel) && parallel >= 1 && parallel <= 3)) throw new Error(`--parallel (eşzamanlı işçi) 1 ile 3 arasında tam sayı olmalı (verilen: ${parallel})`);
+  if (typeof serveCmd === 'string' && !serveCmd.trim()) throw new Error('--serve-cmd boş olamaz (örn. --serve-cmd "npm start")');
+  if (typeof serveUrl === 'string' && !LOCAL_URL.test(serveUrl.trim())) {
+    throw new Error('--serve-url yalnızca yerel http adresi olabilir (http://localhost:<port> ya da http://127.0.0.1:<port>)');
+  }
   assertNoRun(dir);
-  return updateBrain(dir, (state) => { state.testCmd = testCmd.trim(); return state; });
+  return updateBrain(dir, (state) => {
+    if (typeof testCmd === 'string') state.testCmd = testCmd.trim();
+    if (typeof cleanBranches === 'boolean') state.cleanBranches = cleanBranches;
+    if (typeof serveCmd === 'string') state.serveCmd = serveCmd.trim();
+    if (typeof serveUrl === 'string') state.serveUrl = serveUrl.trim();
+    if (parallel !== undefined) state.parallel = parallel;
+    return state;
+  });
 }
 
 // Beynin eylemlerini aşamanın kurallarına göre doğrular; hatalıysa nedenini söyleyen bir hata verir.
@@ -344,17 +360,23 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null, ru
         });
         onStep({ step: after.steps, stage, summary: reply.summary });
         accepted = true;
-        const dispatch = reply.actions.find((a) => a.type === 'dispatch');
-        if (dispatch) {
+        const dispatches = reply.actions.filter((a) => a.type === 'dispatch');
+        if (dispatches.length) {
           if (!run) return fail(dir, 'dispatch için işçi çalıştırıcı verilmedi');
-          const last = await performDispatch(dir, dispatch, { run, update: (fn) => updateBrain(dir, fn) });
-          onStep({ step: readBrain(dir).steps, stage, summary: `dispatch ${dispatch.task} → ${dispatch.worker}: ${last.statusText}` });
+          const results = await performDispatches(dir, dispatches, { run, update: (fn) => updateBrain(dir, fn) });
+          for (const last of results) onStep({ step: readBrain(dir).steps, stage, summary: `dispatch ${last.task} → ${last.worker}: ${last.statusText}` });
         }
         const merge = reply.actions.find((a) => a.type === 'merge');
         if (merge) {
           const merged = performMerge(dir, merge, { update: (fn) => updateBrain(dir, fn), testCmd: readBrain(dir).testCmd });
           if (merged.error) return fail(dir, merged.error);
           onStep({ step: readBrain(dir).steps, stage, summary: merged.summary });
+        }
+        const probe = reply.actions.find((a) => a.type === 'probe');
+        if (probe) {
+          const { serveCmd, serveUrl } = readBrain(dir);
+          const probed = await performProbe(dir, probe, { update: (fn) => updateBrain(dir, fn), serveCmd, serveUrl });
+          onStep({ step: readBrain(dir).steps, stage, summary: probed.summary });
         }
       }
       if (!accepted) return fail(dir, `beyin cevabı geçersiz: ${error}`);

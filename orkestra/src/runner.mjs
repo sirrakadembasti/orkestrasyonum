@@ -26,7 +26,7 @@ export function resolveProjectDir(dir, { base = process.cwd() } = {}) {
   return abs;
 }
 
-function killTree(child) {
+export function killTree(child) {
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
   } else {

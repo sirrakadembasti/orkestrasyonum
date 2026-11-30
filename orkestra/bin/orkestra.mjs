@@ -19,7 +19,7 @@ import { resolveCommand } from '../src/resolve.mjs';
 import { executeRun, TASK_TEXT } from '../src/exec.mjs';
 
 // Değer almayan bayraklar; diğerleri sonraki argümanı "--" ile başlasa bile değer olarak alır ("--note '--force kullanma'").
-const BOOLEAN_FLAGS = new Set(['write', 'worktree', 'stream', 'json', 'probe', 'yes']);
+const BOOLEAN_FLAGS = new Set(['write', 'worktree', 'stream', 'json', 'probe', 'yes', 'clean-branches', 'no-clean-branches']);
 
 function parseArgs(argv) {
   const flags = {};
@@ -276,8 +276,10 @@ async function main() {
       return;
     }
     if (sub === 'config') {
-      const state = configAuto(dir, { testCmd: flags['test-cmd'] });
-      console.log(`test komutu: ${state.testCmd === '' ? 'yok (testsiz)' : state.testCmd}`);
+      const cleanBranches = flags['clean-branches'] ? true : flags['no-clean-branches'] ? false : undefined;
+      const str = (v) => (typeof v === 'string' ? v : undefined);
+      const state = configAuto(dir, { testCmd: str(flags['test-cmd']), cleanBranches, serveCmd: str(flags['serve-cmd']), serveUrl: str(flags['serve-url']), parallel: flags.parallel === undefined ? undefined : Number(flags.parallel) });
+      console.log(`test komutu: ${state.testCmd === null ? 'tanımlı değil' : state.testCmd === '' ? 'yok (testsiz)' : state.testCmd} · dal temizliği: ${state.cleanBranches ? 'açık' : 'kapalı'} · eşzamanlı işçi: ${state.parallel ?? 1} · sunucu: ${state.serveCmd ? `${state.serveCmd} → ${state.serveUrl ?? '(adres yok)'}` : 'tanımlı değil'}`);
       return;
     }
     if (sub === 'run') {
@@ -343,6 +345,9 @@ async function main() {
       console.log(`hedef: ${state.goal}\nbeyin: ${state.brain.worker} (${state.brain.need})\naşama: ${state.stage}\nadım: ${state.steps}/${state.maxSteps}\ndurum: ${waitingText(state.waiting)}`);
       if (['execute', 'accept'].includes(state.stage) || state.execute) {
         if (state.execute?.workBranch) console.log(`çalışma dalı: ${state.execute.workBranch}`);
+        console.log(`dal temizliği: ${state.cleanBranches ? 'açık' : 'kapalı'}`);
+        console.log(`eşzamanlı işçi: ${state.parallel ?? 1}`);
+        console.log(`sunucu: ${state.serveCmd ? `${state.serveCmd} → ${state.serveUrl ?? '(adres yok)'}` : 'tanımlı değil'}`);
         console.log(`test komutu: ${state.testCmd === null ? 'tanımlı değil' : state.testCmd === '' ? 'yok (testsiz)' : state.testCmd}`);
         const counts = {};
         for (const t of readPlan(dir).tasks) counts[t.status] = (counts[t.status] ?? 0) + 1;
