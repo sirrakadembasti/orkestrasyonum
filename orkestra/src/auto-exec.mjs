@@ -8,10 +8,14 @@ import { readPlan, readyTasks, setTask, specCriterionTexts, updatePlan } from '.
 import { readRun } from './runlog.mjs';
 
 export const WORK_BRANCH_PREFIX = 'orkestra-hedef/';
-export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'dispatch', 'merge', 'done'];
+export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'dispatch', 'merge', 'verify_result', 'done'];
 export const TEST_TIMEOUT_MS = 300_000;
 const TEST_TAIL_LINES = 80;
 export const MAX_ATTEMPTS = 3;
+const OPERATIONS = ['dispatch', 'merge', 'verify_result'];
+const RESULT_KINDS = ['test', 'user'];
+const RESULT_STATUSES = ['pass', 'fail'];
+const DECISIONS = ['done', 'rework', 'failed'];
 const PLAN_SET_STATUSES = ['todo', 'failed', 'blocked'];
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -63,15 +67,17 @@ export function validateExecuteActions(actions, { dir, state = null, workers = n
     if (open.length) throw new Error(`done verilemez: bitmemiş görevler: ${open.join(', ')} (done yalnızca tüm görevler bitince)`);
     return;
   }
-  const dispatches = actions.filter((a) => a.type === 'dispatch');
-  const merges = actions.filter((a) => a.type === 'merge');
-  if (dispatches.length > 1) throw new Error('bir adımda en fazla bir dispatch ver (işler sıralı yürür)');
-  if (merges.length > 1) throw new Error('bir adımda en fazla bir merge ver (birleştirmeler sıralı yürür)');
-  if (dispatches.length && merges.length) throw new Error('bir adımda en fazla bir dispatch ya da merge ver (ikisi birlikte değil)');
-  const op = dispatches[0] ?? merges[0];
+  // dispatch, merge ve verify_result "işlem eylemi"dir: adım başına en çok bir tane, cevabın son eylemi (sıralı yürür).
+  const ops = actions.filter((a) => OPERATIONS.includes(a.type));
+  for (const type of OPERATIONS) {
+    if (ops.filter((a) => a.type === type).length > 1) throw new Error(`bir adımda en fazla bir ${type} ver (işler sıralı yürür)`);
+  }
+  if (ops.length > 1) throw new Error(`bir adımda en fazla bir dispatch, merge ya da verify_result ver (${ops.map((a) => a.type).join(' + ')} birlikte olmaz)`);
+  const [op] = ops;
   if (op && actions.at(-1) !== op) throw new Error(`${op.type} cevabın son eylemi olmalı (arkasına eylem gelmez)`);
-  if (dispatches.length) validateDispatch(dispatches[0], { plan, state, workers, writable });
-  if (merges.length) validateMerge(merges[0], { dir, plan });
+  if (op?.type === 'dispatch') validateDispatch(op, { plan, state, workers, writable });
+  if (op?.type === 'merge') validateMerge(op, { dir, plan });
+  if (op?.type === 'verify_result') validateVerify(op, { dir, plan, state });
   actions.filter((a) => a.type === 'plan_set').forEach((a, i) => {
     const name = `plan_set ${i + 1}`;
     if (!plan.tasks.some((t) => t.id === a.task)) throw new Error(`${name}: bilinmeyen görev: ${a.task}`);
@@ -86,6 +92,8 @@ export function validateExecuteActions(actions, { dir, state = null, workers = n
 
 // Doğrulanmış execute eylemlerini uygular. plan_set planı değiştirir; done kabul aşamasına geçirir.
 export function applyExecuteActions(dir, state, actions) {
+  const verify = actions.find((a) => a.type === 'verify_result');
+  if (verify) { applyVerify(dir, state, verify); return; }
   actions = actions.filter((a) => a.type !== 'dispatch' && a.type !== 'merge'); // uzun sürerler; auto.mjs ayrıca çalıştırır
   if (actions.some((a) => a.type === 'done')) {
     state.stage = 'accept';
@@ -124,6 +132,58 @@ function validateMerge(a, { dir, plan }) {
   if (!task.branch) throw new Error(`merge: ${task.id} için dal kayıtlı değil (işçi dal bırakmadı)`);
   if (!task.branch.startsWith('orkestra/')) throw new Error(`merge: ${task.branch} bir orkestra/ işçi dalı değil; yalnızca işçi dalları birleştirilir`);
   try { git(dir, 'rev-parse', '--verify', `refs/heads/${task.branch}`); } catch { throw new Error(`merge: ${task.branch} dalı bulunamadı (silinmiş olabilir); görevi yeniden ver`); }
+}
+
+// verify_result: her ölçüt kapsanmalı; test türü pass için dal birleşmiş ve birleşmeden sonraki test yeşil olmalı.
+function validateVerify(a, { dir, plan, state }) {
+  const task = plan.tasks.find((t) => t.id === a.task);
+  if (!task) throw new Error(`verify_result: bilinmeyen görev: ${a.task}`);
+  if (task.status !== 'review') throw new Error(`verify_result: ${task.id} review değil (durum: ${task.status}); yalnızca işçisi bitirmiş görev doğrulanır`);
+  if (!DECISIONS.includes(a.decision)) throw new Error(`verify_result: geçersiz karar: ${a.decision} (${DECISIONS.join('|')})`);
+  if (!Array.isArray(a.results) || !a.results.length) throw new Error('verify_result: results boş (her ölçüt için bir sonuç ver)');
+  const seen = new Set();
+  a.results.forEach((r, i) => {
+    const name = `results ${i + 1}`;
+    if (!task.criteria.includes(r?.criterion)) throw new Error(`${name}: ${task.id}'in ölçütü değil: ${r?.criterion} (ölçütler: ${task.criteria.join(', ')})`);
+    if (!RESULT_KINDS.includes(r.kind)) throw new Error(`${name} (${r.criterion}): geçersiz tür (kind): ${r.kind} (${RESULT_KINDS.join('|')})`);
+    if (!RESULT_STATUSES.includes(r.status)) throw new Error(`${name} (${r.criterion}): geçersiz durum (status): ${r.status} (${RESULT_STATUSES.join('|')})`);
+    if (typeof r.evidence !== 'string' || !r.evidence.trim()) throw new Error(`${name} (${r.criterion}): kanıt (evidence) boş`);
+    seen.add(r.criterion);
+  });
+  const uncovered = task.criteria.filter((c) => !seen.has(c));
+  if (uncovered.length) throw new Error(`verify_result: kapsanmayan ölçüt: ${uncovered.join(', ')} (görevin tüm ölçütleri için sonuç ver)`);
+  const failed = a.results.filter((r) => r.status === 'fail');
+  if (a.decision === 'done' && failed.length) throw new Error(`verify_result: done verilemez, fail sonucu var: ${failed.map((r) => r.criterion).join(', ')} (rework ya da failed ver)`);
+  if (a.decision !== 'done' && !failed.length) throw new Error(`verify_result: ${a.decision} için en az bir fail sonucu gerekli (gerekçe olarak)`);
+  if (a.decision === 'done' && a.results.some((r) => r.kind === 'test' && r.status === 'pass')) assertTestsGreen(dir, task, state);
+}
+
+// test türü pass kanıtı: dal çalışma dalına birleşmiş olmalı ve birleşmeden sonra çalışan son test yeşil olmalı.
+function assertTestsGreen(dir, task, state) {
+  const isAncestor = (a, b) => { try { git(dir, 'merge-base', '--is-ancestor', a, b); return true; } catch { return false; } };
+  if (!isAncestor(task.branch, 'HEAD')) throw new Error(`verify_result: ${task.branch} çalışma dalına birleşmemiş (test türü pass için önce merge ver)`);
+  const tests = state?.execute?.tests;
+  if (!tests) throw new Error('verify_result: test çalıştırılmadı (birleşmeden sonra test sonucu yok; testsiz projede ölçütü user olarak işaretle)');
+  if (tests.exit !== 0) throw new Error(`verify_result: son test kırmızı (çıkış ${tests.exit}); test türü pass kabul edilmez, düzeltmeyi dispatch ile ver`);
+  if (!isAncestor(task.branch, tests.head)) throw new Error('verify_result: son test bu dalın birleşmesinden önce çalışmış; yeniden merge/test gerekir');
+}
+
+// verify_result'ı uygular: done (user ölçüt varsa kullanıcı doğrulamasını bekler), rework → todo, failed → failed.
+function applyVerify(dir, state, a) {
+  const line = (r) => `${r.criterion} (${r.kind}) ${r.status}: ${r.evidence.trim()}`;
+  const users = a.results.filter((r) => r.kind === 'user');
+  if (a.decision === 'done' && users.length) {
+    const items = users.map((r) => ({ criterion: r.criterion, how: String(a.how ?? '').trim() || r.evidence.trim() }));
+    state.execute.userChecks[a.task] = items;
+    state.waiting = { type: 'confirm', task: a.task, items };
+    updatePlan(dir, (plan) => setTask(plan, a.task, { note: `doğrulama kullanıcıda: ${a.results.map(line).join('; ')}` }));
+    return;
+  }
+  const failNotes = a.results.filter((r) => r.status === 'fail').map(line).join('; ');
+  const patch = a.decision === 'done' ? { status: 'done', note: `doğrulandı: ${a.results.map(line).join('; ')}` }
+    : a.decision === 'rework' ? { status: 'todo', note: `yeniden yapılacak: ${failNotes}` }
+      : { status: 'failed', note: `başarısız: ${failNotes}` };
+  updatePlan(dir, (plan) => setTask(plan, a.task, patch));
 }
 
 // İşçiye giden prompt: orkestra görevin ölçütlerinin tam metnini ve spec yollarını beynin prompt'unun önüne koyar.

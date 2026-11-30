@@ -7,7 +7,7 @@ import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
 import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatch, performMerge, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
-import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, updatePlan } from './plan.mjs';
+import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, setTask, updatePlan } from './plan.mjs';
 
 export { suggestTestCmd };
 
@@ -97,6 +97,9 @@ export function waitingText(waiting) {
     return `onay bekliyor: ${waiting.stage} (docs/spec/${waiting.stage}.md'yi oku; onay için: auto approve ${waiting.stage}, düzeltme için: auto revise ${waiting.stage} -- "<not>")`;
   }
   if (waiting.type === 'answer') return `cevap bekliyor: ${waiting.question} (cevap için: auto answer -- "<cevap>")`;
+  if (waiting.type === 'confirm') {
+    return `doğrulama bekliyor: ${waiting.task} — ${waiting.items.map((i) => `${i.criterion}: ${i.how}`).join('; ')} (doğruladıysan: auto confirm ${waiting.task}; olmadıysa: auto reject ${waiting.task} -- "<neden>")`;
+  }
   if (waiting.type === 'error') return `hata: ${waiting.message}`;
   if (waiting.type === 'handoff' || waiting.type === 'finished') return waiting.message;
   return String(waiting.type);
@@ -139,6 +142,40 @@ export function approveAuto(dir, stage, { note = null } = {}) {
     state.waiting = stage === 'accept'
       ? { type: 'finished', message: "iş kabul edildi; çalışma dalını main'e birleştirmek ve push etmek senin kararın" }
       : null;
+    return state;
+  });
+}
+
+// confirm/reject yalnızca "doğrulama bekliyor" durumundaki görev için geçerlidir.
+function assertAwaitingConfirm(state, task) {
+  if (state.waiting?.type !== 'confirm') throw new Error('doğrulama beklenmiyor (auto status ile durumu gör)');
+  if (state.waiting.task !== task) throw new Error(`${state.waiting.task} için doğrulama bekleniyor (${task} değil)`);
+}
+
+// Kullanıcı, `user` türündeki ölçütleri kendisi doğruladı: görev done olur, döngü sürdürülebilir.
+export function confirmAuto(dir, task, { note = null } = {}) {
+  assertNoRun(dir);
+  return updateBrain(dir, (state) => {
+    assertAwaitingConfirm(state, task);
+    const items = state.waiting.items.map((i) => i.criterion).join(', ');
+    updatePlan(dir, (plan) => setTask(plan, task, { status: 'done', note: `kullanıcı doğruladı: ${items}${note?.trim() ? ` — ${note.trim()}` : ''}` }));
+    delete state.execute.userChecks[task];
+    state.log.push({ at: new Date().toISOString(), stage: 'execute', run: null, summary: `kullanıcı doğruladı ${task}: ${items}`, actions: ['confirm'] });
+    state.waiting = null;
+    return state;
+  });
+}
+
+// Kullanıcı doğrulaması başarısız: görev todo'ya döner, neden notlanır ve beyne gösterilir.
+export function rejectAuto(dir, task, reason) {
+  assertNoRun(dir);
+  return updateBrain(dir, (state) => {
+    if (!String(reason ?? '').trim()) throw new Error('neden boş. Kullanım: orkestra auto reject <görev> --dir <proje> -- "<neden>"');
+    assertAwaitingConfirm(state, task);
+    updatePlan(dir, (plan) => setTask(plan, task, { status: 'todo', note: `kullanıcı reddetti: ${String(reason).trim()}` }));
+    delete state.execute.userChecks[task];
+    state.log.push({ at: new Date().toISOString(), stage: 'execute', run: null, summary: `kullanıcı reddetti ${task}: ${String(reason).trim()}`, actions: ['reject'] });
+    state.waiting = null;
     return state;
   });
 }

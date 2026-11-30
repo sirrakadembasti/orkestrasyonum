@@ -14,7 +14,7 @@ import { createRun, listRuns, readRun } from '../src/runlog.mjs';
 import { buildProfiles, verdictStats, workerStats } from '../src/profile.mjs';
 import { collectStatus, loadContext } from '../src/status.mjs';
 import { BRANCH_STATE_TEXT, cleanBranches, listBranches } from '../src/branches.mjs';
-import { answerAuto, approveAuto, configAuto, readBrain, reviseAuto, runAuto, startAuto, suggestTestCmd, waitingText } from '../src/auto.mjs';
+import { answerAuto, approveAuto, configAuto, confirmAuto, rejectAuto, readBrain, reviseAuto, runAuto, startAuto, suggestTestCmd, waitingText } from '../src/auto.mjs';
 import { resolveCommand } from '../src/resolve.mjs';
 import { executeRun, TASK_TEXT } from '../src/exec.mjs';
 
@@ -314,6 +314,18 @@ async function main() {
       console.log(`${args[0]} onaylandı · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
       return;
     }
+    if (sub === 'confirm') {
+      if (!args[0]) throw new Error('görev ver. Kullanım: orkestra auto confirm <görev> --dir <proje> [--note "<not>"]');
+      confirmAuto(dir, args[0], { note: typeof flags.note === 'string' ? flags.note : null });
+      console.log(`${args[0]} doğrulandı (done); sürdürmek için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
+    if (sub === 'reject') {
+      if (!args[0]) throw new Error('görev ver. Kullanım: orkestra auto reject <görev> --dir <proje> -- "<neden>"');
+      rejectAuto(dir, args[0], args.slice(1).join(' '));
+      console.log(`${args[0]} reddedildi (yapılacak'a döndü, neden notlandı); sürdürmek için: orkestra auto run --dir "${dir}"`);
+      return;
+    }
     if (sub === 'revise') {
       if (!args[0]) throw new Error('aşama ver. Kullanım: orkestra auto revise <aşama> --dir <proje> -- "<not>"');
       const state = reviseAuto(dir, args[0], args.slice(1).join(' '));
@@ -344,7 +356,7 @@ async function main() {
       }
       return;
     }
-    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | config | approve | revise | answer | status)`);
+    throw new Error(`Bilinmeyen auto komutu: ${sub ?? '(yok)'} (start | run | config | approve | revise | answer | confirm | reject | status)`);
   }
 
   if (command === 'branches') {
@@ -404,6 +416,8 @@ async function main() {
   orkestra auto approve <aşama> --dir proje [--note n]   # bekleyen aşama belgesini onaylar, sonrakine geçer
   orkestra auto revise <aşama> --dir proje -- <not>      # belgeyi notla yeniden yazdırır
   orkestra auto answer --dir proje -- <cevap>     # beynin sorusunu cevaplar
+  orkestra auto confirm <görev> --dir proje [--note n]   # kendi doğruladığın (user) ölçütler tamamsa görevi bitirir
+  orkestra auto reject <görev> --dir proje -- <neden>    # doğrulama başarısız: görev yapılacak'a döner
   orkestra auto status --dir proje [--json]   # aşama, bekleme nedeni, adım sayısı, son kararlar
 Varsayılan: ihtiyaç=${DEFAULT_NEED}, efor=${DEFAULT_EFFORT} (normal)`);
 }

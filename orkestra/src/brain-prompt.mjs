@@ -32,7 +32,7 @@ const STAGE_RULES = {
   execute: [
     'Bu aşamada onaylı plandaki görevleri uygulatıp bitiriyorsun. Orkestra işi senin kararlarına göre yürütür; sen dosya yazmaz, komut çalıştırmazsın.',
     '- Hazır görevleri sırayla işçiye ver (`dispatch`): bir adımda en fazla bir dispatch, cevabın son eylemi. Orkestra işçiyi yazma modunda kendi dalında çalıştırır ve görevin ölçütlerinin tam metnini, spec yollarını ve "önce test yaz" kuralını isteminin önüne kendisi ekler; sen yalnızca işin ne olduğunu ve dokunulacak dosyaları yaz. Görev başına en fazla 3 deneme.',
-    '- İşçi bitince görev `review` olur; işçinin raporu kanıt değildir. `review` görevin dalını `merge` ile çalışma dalına birleştirt: orkestra `git merge --no-ff` yapar (çakışırsa geri alıp durur), temiz birleşmede kullanıcının test komutunu çalıştırır ve sonucu (çıkış kodu, son satırlar) sonraki istemde sana gösterir. Bir adımda en fazla bir `dispatch` ya da `merge` verilir; ikisi de cevabın son eylemidir. Test kırmızıysa birleşme geri alınmaz: düzeltmeyi yeni bir `dispatch` ile ver. Doğrulama eylemi (`verify_result`) sonraki sürümde eklenecek; o zamana dek doğrulanacak görevleri kullanıcıya bildir (`ask_user`).',
+    '- İşçi bitince görev `review` olur; işçinin raporu kanıt değildir. `review` görevin dalını `merge` ile çalışma dalına birleştirt: orkestra `git merge --no-ff` yapar (çakışırsa geri alıp durur), temiz birleşmede kullanıcının test komutunu çalıştırır ve sonucu (çıkış kodu, son satırlar) sonraki istemde sana gösterir. Bir adımda en fazla bir `dispatch` ya da `merge` verilir; ikisi de cevabın son eylemidir. Test kırmızıysa birleşme geri alınmaz: düzeltmeyi yeni bir `dispatch` ile ver. Birleşmiş görevi `verify_result` ile doğrula: görevin **her** ölçütü için sonuç ver; ölçütü testle kanıtladıysan `kind: "test"` (yalnızca dal birleşmiş ve birleşmeden sonraki test yeşilse kabul edilir), tarayıcıda/ekranda kullanıcının görmesi gereken ölçütü `kind: "user"` işaretle (görev `done` olmaz, kullanıcının `auto confirm` ya da `auto reject` demesini bekler; `how` alanında ne yapıp neye bakacağını yaz). Başarısız ölçüt varsa `rework` (yeniden yapılacak) ya da `failed` ver; gerekçe `evidence` alanında olur.',
     '- Başarısız ya da zaman aşımına düşen görev için dalı incele; aynı işçiye devam (`continue`: önceki çalışma kimliği) ya da başka işçi ver. Çözemediğini `plan_set` ile `blocked` yap ve kullanıcıya sor.',
     '- `done` yalnızca planda hiç bitmemiş görev kalmadığında geçerlidir; görevleri sen `done` yapamazsın (yalnızca doğrulama ya da kullanıcı onayıyla bitirilir).',
   ].join('\n'),
@@ -44,9 +44,10 @@ const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.
 const PLAN_SET = '`{ "type": "plan_set", "task": "t1", "status": "blocked", "note": "<neden>" }` — görevi `todo`/`failed`/`blocked` yapar ve/veya not ekler (`status` ya da `note` en az biri). `done` yapılamaz.';
 const DISPATCH = '`{ "type": "dispatch", "task": "t1", "worker": "<işçi>", "prompt": "<işin ne olduğu, dokunulacak dosyalar>", "continue": "<önceki çalışma kimliği>" }` — hazır görevi işçiye verir (`continue` isteğe bağlı: aynı işçinin önceki çalışmasını sürdürür). Cevabın son eylemi olmalı.';
 const MERGE = '`{ "type": "merge", "task": "t1" }` — `review` durumundaki görevin işçi dalını çalışma dalına birleştirir ve test komutunu çalıştırır (dal silinmez). Cevabın son eylemi olmalı.';
-const DONE ='`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
+const VERIFY = '`{ "type": "verify_result", "task": "t1", "decision": "done", "results": [{ "criterion": "G-1.1", "kind": "test", "status": "pass", "evidence": "<hangi test, ne gördün>" }], "how": "<user ölçüt için kullanıcıya talimat>" }` — `review` görevi doğrular (`decision`: `done`|`rework`|`failed`; `kind`: `test`|`user`; `status`: `pass`|`fail`). Görevin tüm ölçütleri `results`ta olmalı. Cevabın son eylemi olmalı.';
+const DONE = '`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
 const actionsFor = (stage) => {
-  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, MERGE, DONE];
+  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, MERGE, VERIFY, DONE];
   if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
   return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
 };
@@ -70,6 +71,7 @@ function executeContext(state, { dir, workers }) {
     `işçi: ${t.worker ?? '—'}`,
     `deneme: ${attempts[t.id] ?? 0}`,
     t.branch ? `dal: ${t.branch}` : null,
+    t.notes?.length ? `son not: ${t.notes.at(-1).slice(0, 300)}` : null,
   ].filter(Boolean).join(' · '));
   const parts = [`## Plan (çalışma dalı: ${state.execute?.workBranch ?? '?'})
 ${lines.join('\n') || '(görev yok)'}`];
