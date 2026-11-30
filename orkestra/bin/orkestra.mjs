@@ -311,7 +311,7 @@ async function main() {
     if (sub === 'approve') {
       if (!args[0]) throw new Error('aşama ver. Kullanım: orkestra auto approve <aşama> --dir <proje> [--note "<not>"]');
       const state = approveAuto(dir, args[0], { note: typeof flags.note === 'string' ? flags.note : null });
-      console.log(`${args[0]} onaylandı · aşama: ${state.stage}\nsürdürmek için: orkestra auto run --dir "${dir}"`);
+      console.log(`${args[0]} onaylandı · aşama: ${state.stage}\n${args[0] === 'accept' ? waitingText(state.waiting) : `sürdürmek için: orkestra auto run --dir "${dir}"`}`);
       return;
     }
     if (sub === 'confirm') {

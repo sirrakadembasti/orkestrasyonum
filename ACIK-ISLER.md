@@ -1,6 +1,6 @@
 # Orkestra — açık işler ve devir notu
 
-Son güncelleme: 2026-11-27. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
+Son güncelleme: 2026-11-30. Yeni bir oturumun (ya da yeni bir ajanın) orkestrasyonum'da nerede kalındığını bilmesi içindir. Kurallar ve yapı için [CLAUDE.md](CLAUDE.md).
 
 ## Durum
 - Araç: `orkestra/` (Node ≥ 22, bağımlılıksız). `npm test` (orkestra klasöründe): 182 geçer, 1 atlanır (`ORKESTRA_INTEGRATION=1` ister).
@@ -10,7 +10,7 @@ Son güncelleme: 2026-11-27. Yeni bir oturumun (ya da yeni bir ajanın) orkestra
 - Gerçek kullanımla doğrulandı: `F:\projeler\not-uygulamasi` (v2, 10 görev, 46 kabul ölçütü, kabul edildi). Pilot depo `F:\projeler\orkestra-pilot` artık yok.
 
 ## Kullanıcının sonraya bıraktıkları
-1. **B seçeneği — `auto` Faz 2 (uygulama ve doğrulama döngüsü):** Faz 1 (requirements/design/tasks aşamaları) bitti ve kullanıldı; `tasks` onaylanınca `auto run` Faz 2 devrini söyler ve sürdürmeyi sohbet ajanına bırakır. Faz 2 için gereksinim O-7 (görevleri `dispatch`, doğrulama, `auto confirm` ile tarayıcı ölçütleri) ve O-8 (`merge`, adım sınırı, çalışma dalı) `docs/spec/auto-beyin/requirements.md`'de onaylı; **tasarımı henüz yok**, spec driven olarak önce Faz 2 tasarımı onaylatılmalı.
+1. **`auto` Faz 2 tamam (T6–T11, 2026-11-30):** `execute` aşaması (`dispatch`, `merge` + test, `verify_result`, `auto confirm/reject`, `done` → `accept`) kodlandı ve gerçek `claude` beyni + codex işçisiyle küçük bir projede (selamla; 2 görev, 14 ölçüt) `tasks`tan `accept`e kadar denendi: iki görev dispatch → merge → test yeşil → verify_result ile bitti, ana dal `main`e dokunulmadı. Denemede çıkanlar: (a) beyin bir adımda uzun `evidence` içeren `verify_result`ı bozuk JSON verdi, tek düzeltme adımı kurtardı; (b) `user` ölçütlü doğrulama (`waiting: confirm`) gerçek beyinle denenmedi (yalnızca testlerde); (c) `dispatch ... : aktif` durum metni başarılı işçi için okunaksız. Ertelenen: paralel dispatch (farklı CLIlar), `serve` ile uygulamayı ayağa kaldırma, `merge` sonrası otomatik dal temizliği.
 2. **Plugin'e dönüştürme:** 2026-11-30'da karara bağlandı: **yapılmayacak**. SKILL.md açık yolla çağrılmaya devam eder (hiçbir skills klasörüne kurulmaz).
 3. **Kimlikler (kullanıcının işi, anahtarlara dokunma):** OpenCode Go anahtarı; `kimi` girişi (`orkestra.config.json`'da pasif). opencode-go'ya dokunulmaması istendi.
 
