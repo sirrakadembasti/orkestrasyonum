@@ -31,7 +31,9 @@ const STAGE_RULES = {
   ].join('\n'),
   execute: [
     'Bu aşamada onaylı plandaki görevleri uygulatıp bitiriyorsun. Orkestra işi senin kararlarına göre yürütür; sen dosya yazmaz, komut çalıştırmazsın.',
-    '- Bu sürümde yapabileceklerin: soru sormak (`ask_user`), bir görevi engelli/başarısız işaretleyip not düşmek (`plan_set`) ve tüm görevler bitince `done`. İşçi atama, birleştirme ve doğrulama eylemleri sonraki sürümlerde eklenecek; şimdilik hazır görev varsa kullanıcıya sorarak ilerle.',
+    '- Hazır görevleri sırayla işçiye ver (`dispatch`): bir adımda en fazla bir dispatch, cevabın son eylemi. Orkestra işçiyi yazma modunda kendi dalında çalıştırır ve görevin ölçütlerinin tam metnini, spec yollarını ve "önce test yaz" kuralını isteminin önüne kendisi ekler; sen yalnızca işin ne olduğunu ve dokunulacak dosyaları yaz. Görev başına en fazla 3 deneme.',
+    '- İşçi bitince görev `review` olur; işçinin raporu kanıt değildir. Birleştirme ve doğrulama eylemleri sonraki sürümlerde eklenecek; o zamana dek biten görevleri kullanıcıya bildir (`ask_user`).',
+    '- Başarısız ya da zaman aşımına düşen görev için dalı incele; aynı işçiye devam (`continue`: önceki çalışma kimliği) ya da başka işçi ver. Çözemediğini `plan_set` ile `blocked` yap ve kullanıcıya sor.',
     '- `done` yalnızca planda hiç bitmemiş görev kalmadığında geçerlidir; görevleri sen `done` yapamazsın (yalnızca doğrulama ya da kullanıcı onayıyla bitirilir).',
   ].join('\n'),
 };
@@ -40,9 +42,10 @@ const WRITE_SPEC = (stage) => `\`{ "type": "write_spec", "stage": "${stage}" }\`
 const ASK_USER = '`{ "type": "ask_user", "question": "<numaralı kısa sorular>" }` — kullanıcıya sorar ve cevabını bekler. Tek başına gelmeli, başka eylemle birlikte verilmez.';
 const PLAN_ADD = '`{ "type": "plan_add", "title": "<görev>", "criteria": ["G-1.1", "G-1.2"], "depends": [1], "worker": "<işçi>", "note": "<not>" }` — plana görev ekler (`depends`, `worker`, `note` isteğe bağlı).';
 const PLAN_SET = '`{ "type": "plan_set", "task": "t1", "status": "blocked", "note": "<neden>" }` — görevi `todo`/`failed`/`blocked` yapar ve/veya not ekler (`status` ya da `note` en az biri). `done` yapılamaz.';
+const DISPATCH = '`{ "type": "dispatch", "task": "t1", "worker": "<işçi>", "prompt": "<işin ne olduğu, dokunulacak dosyalar>", "continue": "<önceki çalışma kimliği>" }` — hazır görevi işçiye verir (`continue` isteğe bağlı: aynı işçinin önceki çalışmasını sürdürür). Cevabın son eylemi olmalı.';
 const DONE = '`{ "type": "done", "summary": "<özet>" }` — yalnızca tüm görevler bitince; kullanıcının kabulünü ister. Tek başına gelmeli.';
 const actionsFor = (stage) => {
-  if (stage === 'execute') return [ASK_USER, PLAN_SET, DONE];
+  if (stage === 'execute') return [ASK_USER, PLAN_SET, DISPATCH, DONE];
   if (stage === 'tasks') return [WRITE_SPEC(stage), PLAN_ADD];
   return ['requirements', 'design'].includes(stage) ? [WRITE_SPEC(stage), ASK_USER] : [];
 };
@@ -77,12 +80,17 @@ ${lines.join('\n') || '(görev yok)'}`];
 ${review.map((t) => `${t.id} ${t.title}
 ${t.criteria.map((c) => `  [ ] ${c.id}: ${c.text ?? '(spec metni yok)'}`).join('\n')}`).join('\n')}`);
   }
+  const last = state.execute?.lastRun;
+  if (last) {
+    parts.push(`## Son işçi raporu (${last.task} · ${last.worker} · ${last.statusText}${last.branch ? ` · dal: ${last.branch}` : ''})
+${last.report || '(rapor yok)'}`);
+  }
   const tests = state.execute?.tests;
   if (tests) parts.push(`## Son test sonucu (çıkış ${tests.exit}, ${tests.at})
 ${tests.tail}`);
   parts.push(`## Spec belgeleri
 docs/spec/requirements.md, docs/spec/design.md, docs/spec/tasks.md (orkestra okur; sen yalnızca karar verirsin)`);
-  if (workers?.length) parts.push(`## Kullanabileceğin işçi kimlikleri
+  if (workers?.length) parts.push(`## Görev verebileceğin (yazabilen) işçi kimlikleri
 ${workers.join(', ')}`);
   if (state.log?.length) parts.push(`## Son kararlar
 ${state.log.slice(-10).map((e) => `- [${e.stage}] ${e.summary}`).join('\n')}`);

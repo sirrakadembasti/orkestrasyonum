@@ -3,10 +3,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPlan, setTask, updatePlan } from './plan.mjs';
+import { STATUS_TEXT } from './classify.mjs';
+import { readPlan, readyTasks, setTask, specCriterionTexts, updatePlan } from './plan.mjs';
+import { readRun } from './runlog.mjs';
 
 export const WORK_BRANCH_PREFIX = 'orkestra-hedef/';
-export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'done'];
+export const EXECUTE_ACTIONS = ['ask_user', 'plan_set', 'dispatch', 'done'];
+export const MAX_ATTEMPTS = 3;
 const PLAN_SET_STATUSES = ['todo', 'failed', 'blocked'];
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -49,7 +52,7 @@ export function checkExecuteStart(dir, state) {
 }
 
 // execute aşamasında beynin eylemlerini doğrular (izinli tür kontrolü çağıranda yapılmıştır).
-export function validateExecuteActions(actions, { dir }) {
+export function validateExecuteActions(actions, { dir, state = null, workers = null, writable = null }) {
   const plan = readPlan(dir);
   if (actions.some((a) => a.type === 'done')) {
     if (actions.length !== 1) throw new Error('done tek başına verilmeli (başka eylemle birlikte değil)');
@@ -58,7 +61,11 @@ export function validateExecuteActions(actions, { dir }) {
     if (open.length) throw new Error(`done verilemez: bitmemiş görevler: ${open.join(', ')} (done yalnızca tüm görevler bitince)`);
     return;
   }
-  actions.forEach((a, i) => {
+  const dispatches = actions.filter((a) => a.type === 'dispatch');
+  if (dispatches.length > 1) throw new Error('bir adımda en fazla bir dispatch ver (işler sıralı yürür)');
+  if (dispatches.length && actions.at(-1).type !== 'dispatch') throw new Error('dispatch cevabın son eylemi olmalı (arkasına eylem gelmez)');
+  if (dispatches.length) validateDispatch(dispatches[0], { plan, state, workers, writable });
+  actions.filter((a) => a.type === 'plan_set').forEach((a, i) => {
     const name = `plan_set ${i + 1}`;
     if (!plan.tasks.some((t) => t.id === a.task)) throw new Error(`${name}: bilinmeyen görev: ${a.task}`);
     if (a.status === 'done') throw new Error(`${name}: plan_set ile done yapılamaz (yasak; yalnızca verify_result ya da kullanıcı onayıyla)`);
@@ -72,6 +79,7 @@ export function validateExecuteActions(actions, { dir }) {
 
 // Doğrulanmış execute eylemlerini uygular. plan_set planı değiştirir; done kabul aşamasına geçirir.
 export function applyExecuteActions(dir, state, actions) {
+  actions = actions.filter((a) => a.type !== 'dispatch'); // dispatch uzun sürer; auto.mjs ayrıca çalıştırır
   if (actions.some((a) => a.type === 'done')) {
     state.stage = 'accept';
     state.waiting = { type: 'approval', stage: 'accept' };
@@ -80,4 +88,88 @@ export function applyExecuteActions(dir, state, actions) {
   updatePlan(dir, (plan) => {
     for (const a of actions) setTask(plan, a.task, { status: a.status, note: a.note?.trim() || undefined });
   });
+}
+
+// dispatch: görev hazır olmalı, işçi bilinen ve yazabilen olmalı, deneme sınırı aşılmamalı.
+function validateDispatch(a, { plan, state, workers, writable }) {
+  const task = plan.tasks.find((t) => t.id === a.task);
+  if (!task) throw new Error(`dispatch: bilinmeyen görev: ${a.task}`);
+  const ready = readyTasks(plan).some((t) => t.id === task.id) || (task.status === 'failed' && task.depends.every((d) => plan.tasks.find((x) => x.id === d)?.status === 'done'));
+  if (!ready) throw new Error(`dispatch: ${task.id} hazır değil (durum: ${task.status}; bağımlılık: ${task.depends.join(', ') || '—'}; yalnızca bağımlılıkları bitmiş yapılacak/başarısız görev verilir)`);
+  if (typeof a.worker !== 'string' || (workers && !workers.includes(a.worker))) {
+    throw new Error(`dispatch: bilinmeyen işçi: ${a.worker} (kullanılabilir: ${(writable ?? workers ?? []).join(', ')})`);
+  }
+  if (writable && !writable.includes(a.worker)) throw new Error(`dispatch: ${a.worker} yazamaz ya da hazır değil (yazabilen işçiler: ${writable.join(', ')})`);
+  if (typeof a.prompt !== 'string' || !a.prompt.trim()) throw new Error('dispatch: prompt boş (işçiye ne yapacağını yaz)');
+  if (a.continue !== undefined && !task.runs.includes(a.continue)) {
+    throw new Error(`dispatch: continue ${a.continue} ${task.id}'in çalışması değil (çalışmalar: ${task.runs.join(', ') || 'yok'})`);
+  }
+  if ((state?.execute?.attempts?.[task.id] ?? 0) >= MAX_ATTEMPTS) {
+    throw new Error(`dispatch: ${task.id} için deneme sınırı (${MAX_ATTEMPTS}) aşıldı; görevi plan_set ile failed/blocked yap ya da kullanıcıya sor`);
+  }
+}
+
+// İşçiye giden prompt: orkestra görevin ölçütlerinin tam metnini ve spec yollarını beynin prompt'unun önüne koyar.
+export function composeDispatchPrompt(dir, taskId, brainPrompt) {
+  const task = readPlan(dir).tasks.find((t) => t.id === taskId);
+  const texts = specCriterionTexts(dir);
+  const criteria = (task.criteria ?? []).map((id) => `- ${id}: ${texts?.[id] ?? '(spec metni bulunamadı)'}`);
+  return [
+    `Görev ${task.id}: ${task.title}`,
+    'Karşılaman gereken kabul ölçütleri (tam metin):',
+    criteria.join('\n') || '- (ölçüt bağlı değil)',
+    'Okuman gereken spec belgeleri: docs/spec/requirements.md, docs/spec/design.md, docs/spec/tasks.md',
+    'Kural: her kabul ölçütü için önce testini yaz, sonra kodu yaz. Yalnızca bu görevin işini yap; başka görevlerin dosyalarına dokunma.',
+    '',
+    brainPrompt.trim(),
+  ].join('\n');
+}
+
+// Süreç dispatch sırasında öldüyse: kayıt temizlenir, görev failed olur, kullanıcıya nedeni söylenir.
+// İşçi hâlâ çalışıyorsa dokunulmaz. Dönüş: durma nedeni ({ error }) ya da null.
+export function recoverInterrupted(dir, state, update) {
+  const cur = state.execute?.current;
+  if (!cur) return null;
+  let run = null;
+  try { run = cur.run ? readRun(cur.run) : null; } catch { run = null; }
+  if (run?.state === 'running') return { error: `işçi hâlâ çalışıyor (${cur.worker}, çalışma ${cur.run}); bitmesini bekle, sonra auto run` };
+  const finished = run && !['lost', 'running'].includes(run.state);
+  if (!finished) {
+    updatePlan(dir, (plan) => {
+      const task = plan.tasks.find((t) => t.id === cur.task);
+      if (task && ['doing', 'todo'].includes(task.status)) setTask(plan, cur.task, { status: 'failed', note: `yarıda kaldı (süreç öldü; çalışma ${cur.run ?? 'başlamadı'}); işçi dalı varsa: branches` });
+    });
+  }
+  update((s) => { s.execute.current = null; });
+  return finished ? null : { error: `${cur.task} için işçi çalışması yarıda kaldı (süreç öldü); görev başarısız işaretlendi. Dalı incelemek için: branches; sonra auto run` };
+}
+
+// dispatch'i çalıştırır: deneme sayılır, işçi sıralı çalışır, sonuç lastRun'a yazılır. run hata fırlatırsa döngü çökmez.
+export async function performDispatch(dir, action, { run, update, brainPrompt = action.prompt }) {
+  update((s) => {
+    s.execute.attempts[action.task] = (s.execute.attempts[action.task] ?? 0) + 1;
+    s.execute.current = { task: action.task, run: null, worker: action.worker, startedAt: new Date().toISOString() };
+  });
+  const prompt = composeDispatchPrompt(dir, action.task, brainPrompt);
+  let last;
+  try {
+    const { result } = await run({
+      worker: action.worker, prompt, task: action.task, continueId: action.continue,
+      onStart: (log) => update((s) => { s.execute.current.run = log.id; }),
+    });
+    last = {
+      task: action.task, worker: action.worker, run: result.runId ?? null, status: result.status,
+      statusText: STATUS_TEXT[result.status] ?? result.status, branch: result.worktree?.branch ?? null,
+      report: String(result.output ?? '').slice(0, 2000),
+    };
+  } catch (err) {
+    last = { task: action.task, worker: action.worker, run: null, status: 'error', statusText: `hata: ${err.message}`, branch: null, report: err.message };
+  }
+  last.at = new Date().toISOString();
+  update((s) => {
+    s.execute.current = null;
+    s.execute.lastRun = last;
+    s.log.push({ at: last.at, stage: 'execute', run: last.run, summary: `dispatch ${action.task} → ${action.worker}: ${last.statusText}`, actions: ['dispatch'] });
+  });
+  return last;
 }

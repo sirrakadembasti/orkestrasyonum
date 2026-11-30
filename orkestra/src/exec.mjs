@@ -9,7 +9,7 @@ import { createWorktree, finalizeWorktree, reopenWorktree, rewriteWorktreePaths 
 export const TASK_TEXT = { todo: 'yapılacak', doing: 'çalışıyor', review: 'doğrulanacak', done: 'bitti', failed: 'başarısız', blocked: 'engelli' };
 
 // opts: prompt, dir, write, worktree, continueId, task, model, effort, need, timeoutMs, stream, onOutput(chunk), notify(satır),
-//       env/resolve (testlerde sahte CLI için). Dönüş: { result, log, pathsRewritten }.
+//       onStart(log) (çalışma kaydı açılınca), env/resolve (testlerde sahte CLI için). Dönüş: { result, log, pathsRewritten }.
 export async function executeRun(worker, opts) {
   const { prompt, write = false, worktree = false, task: taskId = null, timeoutMs, onOutput, env, resolve } = opts;
   const notify = opts.notify ?? (() => {});
@@ -39,6 +39,7 @@ export async function executeRun(worker, opts) {
   const chosen = selectModelAndEffort(worker, choice);
   const log = createRun({ worker: worker.id, ...chosen, dir: projectDir, access: write ? 'yazma' : 'okuma', prompt });
   notify(`[izleme] kimlik: ${log.id} · günlük: ${log.log}`);
+  opts.onStart?.(log);
   const markTask = (patch) => {
     if (!taskId) return;
     updatePlan(projectDir, (p) => setTask(p, taskId, patch));

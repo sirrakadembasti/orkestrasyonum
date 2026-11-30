@@ -297,7 +297,13 @@ async function main() {
       };
       // Beynin görev ataması yalnızca açık (pasif olmayan) işçilerden olabilir.
       const workers = Object.keys(context.workers).filter((id) => !context.disabled.has(id));
-      const state = await runAuto(dir, { call, workers, onStep: (e) => console.error(`[auto] adım ${e.step} (${e.stage}): ${e.summary}`) });
+      // dispatch: yalnızca kurulu, açık ve yazabilen işçiler; işçi yazma modunda kendi worktree dalında çalışır (varsayılan zaman aşımı 15 dk).
+      const writable = workers.filter((id) => context.workers[id].access?.write && resolveCommand(context.workers[id].cli));
+      const workerTimeoutMs = (flags['worker-timeout'] ? Number(flags['worker-timeout']) : 900) * 1000;
+      const run = ({ worker: id, prompt, task, continueId, onStart }) => executeRun(context.workers[id], {
+        prompt, dir, write: true, worktree: true, task, continueId, onStart, timeoutMs: workerTimeoutMs, notify: (l) => console.error(`[auto] ${l}`),
+      });
+      const state = await runAuto(dir, { call, workers, writable, run, onStep: (e) => console.error(`[auto] adım ${e.step} (${e.stage}): ${e.summary}`) });
       console.log(waitingText(state.waiting));
       process.exitCode = state.waiting?.type === 'error' ? 1 : 0;
       return;

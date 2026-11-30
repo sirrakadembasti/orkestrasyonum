@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { buildPrompt, parseBrainReply } from './brain-prompt.mjs';
 import { STATUS_TEXT } from './classify.mjs';
 import { NEEDS } from './effort.mjs';
-import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
+import { applyExecuteActions, checkExecuteStart, EXECUTE_ACTIONS, performDispatch, recoverInterrupted, suggestTestCmd, validateExecuteActions } from './auto-exec.mjs';
 import { addTask, initPlan, parseSpecCriteria, planPath, readPlan, updatePlan } from './plan.mjs';
 
 export { suggestTestCmd };
@@ -168,7 +168,7 @@ export function configAuto(dir, { testCmd } = {}) {
 }
 
 // Beynin eylemlerini aşamanın kurallarına göre doğrular; hatalıysa nedenini söyleyen bir hata verir.
-function validateActions(stage, actions, { dir, workers = null } = {}) {
+function validateActions(stage, actions, { dir, workers = null, writable = null, state = null } = {}) {
   const allowed = STAGE_ACTIONS[stage];
   if (!actions.length) throw new Error('eylem yok (actions boş)');
   for (const a of actions) {
@@ -179,7 +179,7 @@ function validateActions(stage, actions, { dir, workers = null } = {}) {
     if (typeof actions[0].question !== 'string' || !actions[0].question.trim()) throw new Error('soru boş');
     return;
   }
-  if (stage === 'execute') return validateExecuteActions(actions, { dir });
+  if (stage === 'execute') return validateExecuteActions(actions, { dir, state, workers, writable });
   const writes = actions.filter((a) => a.type === 'write_spec');
   if (writes.length !== 1) throw new Error('tam olarak bir write_spec ver');
   const [w] = writes;
@@ -256,7 +256,9 @@ const fail = (dir, message) => setWaiting(dir, { type: 'error', message });
 
 // Beklenen bir şey (onay, cevap, hata) çıkana kadar beyni adım adım çalıştırır. Kilit tüm süre boyunca tutulur.
 // call({ prompt, state }) → { status, output, runId }: beyin işçisini çağıran işlev (testlerde sahtesi verilir).
-export async function runAuto(dir, { call, onStep = () => {}, workers = null }) {
+// run({ worker, prompt, task, continueId, onStart }) → { result }: işçiyi yazma modunda worktree'de çalıştıran işlev (dispatch için).
+// writable: yazabilen ve hazır işçi kimlikleri.
+export async function runAuto(dir, { call, onStep = () => {}, workers = null, run = null, writable = null }) {
   return withBrainLock(dir, async () => {
     for (;;) {
       const state = readBrain(dir);
@@ -270,6 +272,8 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null }) 
           s.execute ??= { workBranch: null, current: null, attempts: {}, tests: null, userChecks: {} };
           s.execute.workBranch ??= check.head;
         });
+        const recovered = recoverInterrupted(dir, readBrain(dir), (fn) => updateBrain(dir, fn));
+        if (recovered) return fail(dir, recovered.error);
       } else if (existsSync(specPath(dir, stage)) && !state.specs[stage]) {
         return fail(dir, `docs/spec/${stage}.md zaten var ve auto'ya ait değil; taşı ya da sil, sonra auto run`);
       }
@@ -280,13 +284,13 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null }) 
       for (let attempt = 0; attempt < 2 && !accepted; attempt++) {
         const current = readBrain(dir);
         if (current.steps >= current.maxSteps) return fail(dir, `adım sınırı (${current.maxSteps}) aşıldı`);
-        const result = await call({ prompt: buildPrompt(current, { dir, error, workers }), state: current });
+        const result = await call({ prompt: buildPrompt(current, { dir, error, workers: stage === 'execute' ? writable ?? workers : workers }), state: current });
         updateBrain(dir, (s) => { s.steps += 1; });
         if (result.status !== 'ok') return fail(dir, `beyin işçisi başarısız: ${STATUS_TEXT[result.status] ?? result.status}`);
         let reply;
         try {
           reply = parseBrainReply(result.output);
-          validateActions(stage, reply.actions, { dir, workers });
+          validateActions(stage, reply.actions, { dir, workers, writable, state: current });
         } catch (err) {
           error = err.message;
           const after = updateBrain(dir, (s) => {
@@ -303,6 +307,12 @@ export async function runAuto(dir, { call, onStep = () => {}, workers = null }) 
         });
         onStep({ step: after.steps, stage, summary: reply.summary });
         accepted = true;
+        const dispatch = reply.actions.find((a) => a.type === 'dispatch');
+        if (dispatch) {
+          if (!run) return fail(dir, 'dispatch için işçi çalıştırıcı verilmedi');
+          const last = await performDispatch(dir, dispatch, { run, update: (fn) => updateBrain(dir, fn) });
+          onStep({ step: readBrain(dir).steps, stage, summary: `dispatch ${dispatch.task} → ${dispatch.worker}: ${last.statusText}` });
+        }
       }
       if (!accepted) return fail(dir, `beyin cevabı geçersiz: ${error}`);
     }
