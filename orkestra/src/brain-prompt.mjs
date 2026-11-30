@@ -141,7 +141,9 @@ export function parseBrainReply(rawText) {
   const raw = String(rawText ?? '');
   const docs = [...raw.matchAll(MARKDOWN_BLOCK)].map((m) => m[2]);
   const text = raw.replace(MARKDOWN_BLOCK, '');
-  const blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/g)];
+  // Kapanış çiti kendi satırında aranır: JSON dizesindeki satır içi ``` (örn. dispatch prompt'unda ```js) bloğu kapatmaz.
+  let blocks = [...text.matchAll(/```json[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm)];
+  if (!blocks.length) blocks = [...text.matchAll(/```json\s*([\s\S]*?)```/g)];
   if (!blocks.length) throw new Error('cevapta json bloğu yok (cevabın sonuna ```json ... ``` bloğu koy)');
   let data;
   try { data = JSON.parse(blocks.at(-1)[1]); } catch (err) { throw new Error(`json bloğu geçerli JSON değil: ${err.message}`); }

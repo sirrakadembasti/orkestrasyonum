@@ -74,3 +74,15 @@ test('blok da content de yoksa tek düzeltme adımı, hata markdown bloğunu sö
   assert.match(prompts[1], /markdown bloğu/);
   assert.deepEqual(state.waiting, { type: 'approval', stage: 'requirements' });
 });
+
+test('json bloğu: dize içindeki satır içi ``` (örn. dispatch prompt\'unda ```js) bloğu erken kapatmaz (M-3)', () => {
+  const prompt = `README'ye TEK bir ${FENCE}js kod bloğu ekle, ${FENCE} ile kapat.`;
+  const r = parseBrainReply(`Veriyorum.\n\n${jsonBlock([{ type: 'dispatch', task: 't2', worker: 'codex', prompt }], 'özet')}`);
+  assert.equal(r.actions[0].prompt, prompt);
+  assert.equal(r.summary, 'özet');
+});
+
+test('json bloğu: kapanış çiti ayrı satırda değilse eski davranış sürer (M-3)', () => {
+  const r = parseBrainReply(`${FENCE}json {"summary":"s","actions":[{"type":"ask_user","question":"?"}]}${FENCE}`);
+  assert.equal(r.actions[0].type, 'ask_user');
+});

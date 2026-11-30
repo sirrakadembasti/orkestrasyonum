@@ -236,7 +236,7 @@ export async function performDispatch(dir, action, { run, update, brainPrompt = 
     });
     last = {
       task: action.task, worker: action.worker, run: result.runId ?? null, status: result.status,
-      statusText: STATUS_TEXT[result.status] ?? result.status, branch: result.worktree?.branch ?? null,
+      statusText: result.status === 'ok' ? 'işi bitirdi' : STATUS_TEXT[result.status] ?? result.status, branch: result.worktree?.branch ?? null,
       report: String(result.output ?? '').slice(0, 2000),
     };
   } catch (err) {

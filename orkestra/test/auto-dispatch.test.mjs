@@ -97,7 +97,8 @@ test('dispatch: işçi çalıştırılır; prompt\'a ölçüt metinleri ve spec 
   assert.equal(state.execute.current, null);
   assert.equal(state.execute.lastRun.task, 't1');
   assert.equal(state.execute.lastRun.status, 'ok');
-  assert.ok(state.log.some((e) => /dispatch t1 → codex/.test(e.summary)));
+  assert.ok(state.log.some((e) => /dispatch t1 → codex: işi bitirdi/.test(e.summary)), 'başarılı işçi "aktif" değil "işi bitirdi" diye anılır');
+  assert.equal(state.execute.lastRun.statusText, 'işi bitirdi');
   assert.equal(state.waiting.type, 'answer', 'dispatch sonrası döngü sürer, beyin yeniden çağrılır');
   assert.equal(brain.calls.length, 2);
   assert.ok(brain.calls[1].includes('Son işçi raporu') && brain.calls[1].includes('işi bitirdim'), 'rapor sonraki prompt\'ta');
